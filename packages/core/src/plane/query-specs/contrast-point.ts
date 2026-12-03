@@ -16,7 +16,6 @@ import { requireContrastPointFields } from '../packed-abi.js';
 import type { PlaneQuerySpec } from '../query-spec.js';
 import { resolvePlaneDefinition } from '../resolve.js';
 import type {
-  PlaneColorPoint,
   PlaneContrastPointOptions,
   PlaneContrastPointResult,
   PlaneDefinition,
@@ -187,12 +186,6 @@ export function getPlaneContrastPoint(
   return result;
 }
 
-function copyColorPoint(point: PlaneColorPoint | null): PlaneColorPoint | null {
-  if (point === null) return null;
-  const { l, c, h, alpha } = point.color;
-  return { x: point.x, y: point.y, color: { l, c, h, alpha } };
-}
-
 export const contrastPointSpec: PlaneQuerySpec<'contrastPoint'> = {
   kind: 'contrastPoint',
   run: (plane, query, trace) => getPlaneContrastPoint(plane, query, trace),
@@ -216,7 +209,11 @@ export const contrastPointSpec: PlaneQuerySpec<'contrastPoint'> = {
       pathStart,
       pathCount: result.point ? 1 : 0,
       status: result.status,
-      point: copyColorPoint(result.point),
+      point: result.point && {
+        x: result.point.x,
+        y: result.point.y,
+        color: { ...result.point.color },
+      },
       contrast: result.contrast,
       distance: result.distance,
     };
@@ -227,9 +224,9 @@ export const contrastPointSpec: PlaneQuerySpec<'contrastPoint'> = {
   unpack: (descriptor) => ({
     kind: 'contrastPoint',
     status: descriptor.status,
-    // The descriptor keeps the float64 point; the float32 path copy could
-    // round across the threshold.
-    point: copyColorPoint(descriptor.point),
+    // The descriptor keeps the float64 point (copied when packed); the
+    // float32 path copy could round across the threshold.
+    point: descriptor.point,
     contrast: descriptor.contrast,
     distance: descriptor.distance,
   }),
