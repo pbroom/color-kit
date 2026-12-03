@@ -347,6 +347,25 @@ describe('deltaEOK', () => {
     expect(b).toEqual({ l: 0.8, c: 0.2, h: 200, alpha: 1 });
   });
 
+  it('ignores nested calls from a re-entrant getter on the second color', () => {
+    const black: Color = { l: 0, c: 0, h: 0, alpha: 1 };
+    const white: Color = { l: 1, c: 0, h: 0, alpha: 1 };
+    const blue: Color = { l: 0.45, c: 0.2, h: 260, alpha: 1 };
+    // Reading `l` runs nested calls that rewrite the shared scratch.
+    const reentrantWhite = {
+      ...white,
+      get l() {
+        deltaEOK(white, black);
+        deltaEOK(blue, white);
+        deltaE2000(white, blue);
+        return 1;
+      },
+    } as Color;
+    expect(deltaEOK(black, reentrantWhite)).toBe(deltaEOK(black, white));
+    expect(deltaEOK(blue, reentrantWhite)).toBe(deltaEOK(blue, white));
+    expect(deltaE2000(blue, reentrantWhite)).toBe(deltaE2000(blue, white));
+  });
+
   it('is 0 for identical colors', () => {
     fc.assert(
       fc.property(colorArb, (color) => {
