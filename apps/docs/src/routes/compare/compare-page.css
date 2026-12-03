@@ -75,7 +75,7 @@
   }
 
   .compare-num[data-best] {
-    color: var(--fg);
+    color: var(--best);
     font-weight: 700;
   }
 
