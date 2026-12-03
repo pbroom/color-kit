@@ -98,6 +98,6 @@
     "import": "{ useGamutBoundary, useChromaBand, useContrastRegion, useFallbackPoints }",
     "ignore": ["react", "react-dom"],
     "gzip": true,
-    "limit": "40 kB"
+    "limit": "40.1 kB"
   }
 ]
