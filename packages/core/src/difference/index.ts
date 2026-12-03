@@ -30,9 +30,11 @@ const LAB_B: Oklab = { L: 0, a: 0, b: 0, alpha: 1 };
  * ```
  */
 export function deltaEOK(color1: Color, color2: Color): number {
-  const lab1 = oklchToOklabInto(LAB_A, color1);
+  // Copy the first result out of the shared scratch before reading color2:
+  // a getter on color2 may call deltaEOK again and overwrite LAB_A.
+  const { L, a, b } = oklchToOklabInto(LAB_A, color1);
   const lab2 = oklchToOklabInto(LAB_B, color2);
-  return Math.hypot(lab1.L - lab2.L, lab1.a - lab2.a, lab1.b - lab2.b);
+  return Math.hypot(L - lab2.L, a - lab2.a, b - lab2.b);
 }
 
 /**
