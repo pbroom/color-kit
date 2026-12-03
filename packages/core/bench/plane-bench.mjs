@@ -74,15 +74,37 @@ function round(value, digits) {
   return Number(value.toFixed(digits));
 }
 
+/** True for a `Gamut` descriptor (`srgb`, `displayP3`, ...). */
+function isGamutDescriptor(node) {
+  return (
+    typeof node.id === 'string' &&
+    Array.isArray(node.lmsToLinear) &&
+    typeof node.linearMin === 'number' &&
+    typeof node.linearMax === 'number' &&
+    'transfer' in node
+  );
+}
+
 /**
  * Hashes a result with every number rounded to 6 decimals, so last-bit
  * floating-point differences between platforms do not change the hash but
  * any visible change to the geometry does.
+ *
+ * Results echo the `Gamut` descriptor they were computed for. It is hashed
+ * as its id only, so the hash tracks geometry and a descriptor's matrices or
+ * linear bounds changing does not move it on its own.
  */
 function hashResult(value) {
   const hash = createHash('sha256');
   const visit = (node) => {
-    if (typeof node === 'number') {
+    if (
+      node !== null &&
+      typeof node === 'object' &&
+      !Array.isArray(node) &&
+      isGamutDescriptor(node)
+    ) {
+      visit(node.id);
+    } else if (typeof node === 'number') {
       const fixed = node.toFixed(6);
       hash.update(`${fixed === '-0.000000' ? '0.000000' : fixed};`);
     } else if (Array.isArray(node)) {
