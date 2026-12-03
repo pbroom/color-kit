@@ -301,6 +301,33 @@ describe('ensureContrast()', () => {
     expect(p3.c).toBeGreaterThan(srgb.c);
   });
 
+  it('returns a measurable gray for a powerless (non-finite) hue', () => {
+    for (const h of [Number.NaN, Infinity]) {
+      const gray: Color = { l: 0.7, c: 0, h, alpha: 1 };
+      // Adjusted, and already passing.
+      for (const reference of [WHITE, BLACK]) {
+        const result = ensureContrast(gray, reference);
+        // The finite hue the search measured with, the canonical
+        // achromatic hue.
+        expect(result).toMatchObject({ c: 0, h: 0, alpha: 1 });
+        expect(passesPublicChecks(result, reference, { gamut: SRGB })).toBe(
+          true,
+        );
+      }
+    }
+  });
+
+  it('rejects a non-finite chroma instead of searching forever', () => {
+    for (const c of [Infinity, -Infinity, Number.NaN]) {
+      expect(() =>
+        ensureContrast({ l: 0.7, c, h: 264, alpha: 1 }, WHITE),
+      ).toThrow(new TypeError('ensureContrast(): color.c must be finite'));
+      expect(() =>
+        tryEnsureContrast({ l: 0.7, c, h: 264, alpha: 1 }, WHITE),
+      ).toThrow(TypeError);
+    }
+  });
+
   it('rejects invalid options', () => {
     expect(() => ensureContrast(BLUE, WHITE, { gamut: 'p3' as never })).toThrow(
       TypeError,
@@ -1005,25 +1032,82 @@ describe('contrastPoint plane query', () => {
         const expected = results[index] as PlaneContrastPointResult;
         expect(actual.kind).toBe('contrastPoint');
         expect(actual.status).toBe(expected.status);
-        // Descriptor fields are float64 and survive exactly.
+        // Descriptor fields are float64 and survive exactly, the point
+        // included.
         expect(actual.contrast).toBe(expected.contrast);
         expect(actual.distance).toBe(expected.distance);
-        if (expected.point === null) {
-          expect(actual.point).toBeNull();
-          return;
-        }
-        // Geometry is float32.
-        expect(actual.point).toEqual({
-          x: Math.fround(expected.point.x),
-          y: Math.fround(expected.point.y),
-          color: {
-            l: Math.fround(expected.point.color.l),
-            c: Math.fround(expected.point.color.c),
-            h: Math.fround(expected.point.color.h),
-            alpha: Math.fround(expected.point.color.alpha),
-          },
-        });
+        expect(actual.point).toEqual(expected.point);
+        if (expected.point === null) return;
+        expect(actual.point).not.toBe(expected.point);
+        // The path copy in the geometry buffers is float32.
+        const [pointIndex] = packed.pathRanges.subarray(
+          packed.queryDescriptors[index].pathStart * 2,
+        );
+        expect([
+          packed.pointXY[pointIndex * 2],
+          packed.pointXY[pointIndex * 2 + 1],
+        ]).toEqual([
+          Math.fround(expected.point.x),
+          Math.fround(expected.point.y),
+        ]);
+        expect(
+          Array.from(
+            packed.pointColorLcha.subarray(pointIndex * 4, pointIndex * 4 + 4),
+          ),
+        ).toEqual(
+          [
+            expected.point.color.l,
+            expected.point.color.c,
+            expected.point.color.h,
+            expected.point.color.alpha,
+          ].map(Math.fround),
+        );
       });
+    });
+
+    it('keeps the solved point at full precision so it still passes', () => {
+      // A neutral lightness × hue plane whose threshold sits just past a
+      // float32 step: rounding the solved lightness to float32 lands on the
+      // lighter, failing side of the threshold.
+      const neutral = definePlane({
+        x: { channel: 'l' },
+        y: { channel: 'h' },
+        fixed: { c: 0 },
+      });
+      const threshold = contrastRatio(
+        { l: 0.60000001, c: 0, h: 0, alpha: 1 },
+        WHITE,
+      );
+      const query = {
+        kind: 'contrastPoint',
+        point: { x: 0.8, y: 0.5 },
+        reference: WHITE,
+        threshold,
+      } as const;
+      const result = runPlaneQuery(neutral, query) as PlaneContrastPointResult;
+      expect(result.status).toBe('adjusted');
+      expect(contrastRatio(result.point!.color, WHITE)).toBeGreaterThanOrEqual(
+        threshold,
+      );
+      expect(
+        contrastRatio(
+          { ...result.point!.color, l: Math.fround(result.point!.color.l) },
+          WHITE,
+        ),
+      ).toBeLessThan(threshold);
+
+      const packed = packPlaneQueryResults([result]);
+      const [unpacked] = unpackPlaneQueryResults(
+        packed,
+      ) as PlaneContrastPointResult[];
+      expect(unpacked).toEqual(result);
+      expect(
+        contrastRatio(unpacked.point!.color, WHITE),
+      ).toBeGreaterThanOrEqual(threshold);
+      const [viaBackend] = unpackPlaneQueryResults(
+        runPackedPlaneQueries({ plane: neutral, queries: [query] }),
+      ) as PlaneContrastPointResult[];
+      expect(viaBackend).toEqual(result);
     });
 
     it('runs through the compute backend and scheduler', () => {
@@ -1051,6 +1135,18 @@ describe('contrastPoint plane query', () => {
       ['distance', undefined, /missing required field "distance"/],
       ['distance', '0.1', /distance must be a finite number/],
       ['pathCount', 0, /pathCount must be 1 when status is "adjusted"/],
+      ['point', undefined, /missing required field "point"/],
+      ['point', null, /point must be a point with finite x, y and color/],
+      [
+        'point',
+        { x: 0.5, y: Number.NaN, color: { l: 0.5, c: 0, h: 0, alpha: 1 } },
+        /point must be a point with finite x, y and color/,
+      ],
+      [
+        'point',
+        { x: 0.5, y: 0.5, color: { l: 0.5, c: 0, alpha: 1 } },
+        /point must be a point with finite x, y and color/,
+      ],
     ])('rejects a descriptor with %s = %s', (field, value, message) => {
       const packed = packPlaneQueryResults([results[0]]);
       const descriptor = packed.queryDescriptors[0] as unknown as Record<
@@ -1076,6 +1172,15 @@ describe('contrastPoint plane query', () => {
           descriptor.contrast = 4.5;
         }),
       ).toThrow(/contrast must be null when status is "unreachable"/);
+      expect(
+        corrupt((descriptor) => {
+          descriptor.point = {
+            x: 0.5,
+            y: 0.5,
+            color: { l: 0.5, c: 0, h: 0, alpha: 1 },
+          };
+        }),
+      ).toThrow(/point must be null when status is "unreachable"/);
       expect(
         corrupt((descriptor) => {
           descriptor.status = 'adjusted';
