@@ -27,9 +27,6 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Enforce pre-production package versions
-        run: pnpm check:preprod
-
       - name: Build packages
         run: pnpm build
 
@@ -65,6 +62,11 @@ jobs:
 
       - name: Check formatting
         run: pnpm format:check
+
+      # Pre-1.0 versions, changeset targets, and eslint/@eslint/js majors.
+      # Lives in this job because `lint` is a required status check.
+      - name: Enforce repo policy (pre-production versions, changesets, eslint majors)
+        run: pnpm check:preprod
 
       - name: Run lint (including React Compiler hooks rules)
         run: pnpm lint

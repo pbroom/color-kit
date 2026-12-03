@@ -6,10 +6,72 @@ const CONTROL_KIT_PACKAGE = '@color-kit/control-kit';
 const CONTROL_KIT_GITHUB_SPEC_PREFIX = 'github:pbroom/control-kit';
 const LOCAL_DEPENDENCY_PREFIXES = ['workspace:', 'file:', 'link:'];
 const CHANGESET_DIR = '.changeset';
+const DEPENDENCY_GROUPS = [
+  'dependencies',
+  'devDependencies',
+  'peerDependencies',
+  'optionalDependencies',
+];
+/** Packages that must resolve to the same major version as each other. */
+const SAME_MAJOR_PACKAGES = ['eslint', '@eslint/js'];
 
 function parseMajor(version) {
   const match = /^(\d+)(?:\.|$)/.exec(version);
   return match ? Number(match[1]) : null;
+}
+
+/**
+ * Major version of a plain semver range such as `^9.39.2`, `~9.1.0`, `9.x`
+ * or `>=9.0.0`; `null` for anything else (tags, unions, protocols).
+ * @param {string} spec
+ */
+function parseRangeMajor(spec) {
+  const match =
+    /^(?:\^|~|>=|=)?\s*v?(\d+)(?:\.[\dxX*]+){0,2}(?:-[\w.]+)?$/.exec(
+      spec.trim(),
+    );
+  return match ? Number(match[1]) : null;
+}
+
+/**
+ * `eslint` and `@eslint/js` ship in lockstep: `@eslint/js` holds the
+ * recommended config for the matching `eslint` major, so mixing majors
+ * silently changes which rules run.
+ * @param {Array<{ path: string, pkg: Record<string, unknown> }>} manifests
+ * @param {string[]} errors
+ */
+function checkSameMajorPackages(manifests, errors) {
+  const found = [];
+  for (const { path: manifestPath, pkg } of manifests) {
+    for (const dependencyGroup of DEPENDENCY_GROUPS) {
+      for (const name of SAME_MAJOR_PACKAGES) {
+        const spec = pkg[dependencyGroup]?.[name];
+        if (typeof spec !== 'string') {
+          continue;
+        }
+        const major = parseRangeMajor(spec);
+        if (major === null) {
+          errors.push(
+            `${manifestPath}: ${name} "${spec}" is not a plain semver range; the same-major check for ${SAME_MAJOR_PACKAGES.join(' and ')} needs one`,
+          );
+          continue;
+        }
+        found.push({ manifestPath, name, spec, major });
+      }
+    }
+  }
+
+  const majors = new Set(found.map(({ major }) => major));
+  if (majors.size > 1) {
+    errors.push(
+      `${SAME_MAJOR_PACKAGES.join(' and ')} must share a major version; found ${found
+        .map(
+          ({ manifestPath, name, spec }) =>
+            `${name} "${spec}" (${manifestPath})`,
+        )
+        .join(', ')}`,
+    );
+  }
 }
 
 async function collectPackageJsonPaths() {
@@ -123,6 +185,12 @@ async function main() {
   const errors = [];
   const publishablePackages = new Map();
   const packageJsonPaths = await collectPackageJsonPaths();
+  const manifests = [
+    {
+      path: 'package.json',
+      pkg: JSON.parse(await readFile('package.json', 'utf8')),
+    },
+  ];
   const controlKitPath = packageJsonPaths.find(
     (packageJsonPath) =>
       path.basename(path.dirname(packageJsonPath)) === 'control-kit',
@@ -143,12 +211,8 @@ async function main() {
     }
 
     const pkg = JSON.parse(raw);
-    for (const dependencyGroup of [
-      'dependencies',
-      'devDependencies',
-      'peerDependencies',
-      'optionalDependencies',
-    ]) {
+    manifests.push({ path: packageJsonPath, pkg });
+    for (const dependencyGroup of DEPENDENCY_GROUPS) {
       const spec = pkg[dependencyGroup]?.[CONTROL_KIT_PACKAGE];
       if (
         typeof spec === 'string' &&
@@ -199,6 +263,7 @@ async function main() {
   }
 
   await checkChangesets(publishablePackages, errors);
+  checkSameMajorPackages(manifests, errors);
 
   if (errors.length > 0) {
     console.error('Pre-production version guard failed:');
@@ -209,7 +274,7 @@ async function main() {
   }
 
   console.log(
-    'Pre-production version guard passed: all publishable workspace packages are < 1.0.0 and changesets only target them with non-major bumps.',
+    'Pre-production version guard passed: all publishable workspace packages are < 1.0.0, changesets only target them with non-major bumps, and eslint and @eslint/js share a major.',
   );
 }
 
