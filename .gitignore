@@ -61,3 +61,6 @@ apps/docs/playwright-report/
 .cursor/hooks/state/continual-learning.json
 .cursor/hooks/state/continual-learning-index.json
 .cursor/hooks/state/pr-babysit.json
+
+# Bundles written by the library comparison (scripts/compare)
+scripts/compare/.cache/

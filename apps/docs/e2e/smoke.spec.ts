@@ -7,6 +7,7 @@ const PAGES = [
   '/concepts/requested-vs-displayed',
   '/api',
   '/api/core/conversion',
+  '/compare',
 ];
 
 for (const path of PAGES) {

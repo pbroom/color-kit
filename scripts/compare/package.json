@@ -1,0 +1,19 @@
+{
+  "name": "color-kit-compare",
+  "private": true,
+  "description": "Measures color-kit against other color libraries; writes apps/docs/src/data/compare.json",
+  "type": "module",
+  "scripts": {
+    "measure": "node ./measure.mjs"
+  },
+  "dependencies": {
+    "@pbroom/color-kit": "link:../../packages/color-kit",
+    "chroma-js": "3.3.0",
+    "colorjs.io": "0.7.1",
+    "culori": "4.0.2",
+    "d3-color": "3.1.1",
+    "d3-interpolate": "3.0.2",
+    "esbuild": "0.28.2",
+    "tinybench": "6.2.5"
+  }
+}

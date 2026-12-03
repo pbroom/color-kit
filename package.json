@@ -10,6 +10,7 @@
     "dev": "pnpm --filter @color-kit/docs dev",
     "docs:api": "pnpm --filter @color-kit/docs docs:api",
     "readme:hero": "node scripts/generate-readme-hero.mjs",
+    "compare": "pnpm dev:prepare && pnpm --dir scripts/compare install --ignore-workspace --frozen-lockfile && node scripts/compare/measure.mjs",
     "dev:full": "pnpm dev:prepare && pnpm --parallel --filter @color-kit/core --filter @color-kit/driver --filter @color-kit/react --filter @pbroom/color-kit --filter @color-kit/docs dev",
     "test": "pnpm -r test",
     "typecheck": "pnpm -r --if-present typecheck",

@@ -50,7 +50,7 @@ describe('route registry', () => {
     expect(
       folded.filter((path, index) => folded.indexOf(path) !== index),
     ).toEqual([]);
-    for (const path of ['/', '/start', '/api', '/api/map']) {
+    for (const path of ['/', '/start', '/api', '/api/map', '/compare']) {
       expect(paths).toContain(path);
     }
     for (const path of paths) {
@@ -84,13 +84,14 @@ describe('route registry', () => {
     ]);
   });
 
-  it('orders the sidebar Start, Concepts, Guides, API, Map', () => {
+  it('orders the sidebar Start, Concepts, Guides, API, Map, Compare', () => {
     expect(navigation.map((group) => group.id)).toEqual([
       'start',
       'concepts',
       'guides',
       'api',
       'map',
+      'compare',
     ]);
   });
 

@@ -2,6 +2,7 @@ import { PrefetchLink } from '@/components/prefetch-link';
 import { PlaneHero } from '@/components/hero/plane-hero';
 import { CodeBlock } from '@/components/ui/code-block';
 import { InstallLine } from '@/components/ui/install-line';
+import { CompareSection } from './compare-section';
 import heroHtml, {
   code as heroCode,
   filename as heroFilename,
@@ -66,6 +67,8 @@ export default function HomePage() {
           ))}
         </ul>
       </section>
+
+      <CompareSection />
 
       <section className="home-source" aria-labelledby="home-source-title">
         <h2 id="home-source-title" className="home-section-title">

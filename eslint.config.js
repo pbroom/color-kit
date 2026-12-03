@@ -56,6 +56,8 @@ export default tseslint.config(
       '**/*.config.*',
       // Local agent tooling and worktrees (untracked checkouts of the repo).
       '.claude/**',
+      // Bundles the library comparison writes and then imports.
+      'scripts/compare/.cache/**',
       // TypeDoc JSON and wrapper entries for the generated API reference.
       'apps/docs/.typedoc/**',
       // Docs build intermediates: SSR bundle for prerender, generated API data.

@@ -1,0 +1,129 @@
+/* ---------- /compare ---------- */
+
+@layer theme, base, components, utilities;
+
+@layer components {
+  .compare-page h3 {
+    margin-top: var(--space-8);
+    font-size: var(--text-2);
+  }
+
+  .compare-group h3 {
+    margin: var(--space-8) 0 var(--space-1);
+  }
+
+  .compare-tasks {
+    margin: 0 0 var(--space-3);
+    color: var(--fg-4);
+    font-size: var(--text-1);
+  }
+
+  /* See .compare-scroll: keeps visually hidden cell text in the scroller. */
+  .compare-page .table-scroll {
+    position: relative;
+  }
+
+  .compare-page .table-scroll:focus-visible {
+    outline: var(--focus-ring);
+    outline-offset: var(--focus-ring-offset);
+  }
+
+  .compare-page table th[scope='row'] {
+    font-weight: 500;
+  }
+
+  .compare-numbers {
+    min-width: 560px;
+  }
+
+  .compare-sizes {
+    table-layout: fixed;
+  }
+
+  .compare-sizes th:first-child {
+    width: 26%;
+  }
+
+  .compare-sizes th:nth-child(2),
+  .compare-sizes th:nth-child(3),
+  .compare-sizes th:nth-child(4) {
+    width: 12%;
+  }
+
+  .compare-speed {
+    min-width: 720px;
+  }
+
+  .compare-page table [data-self] {
+    background: var(--bg-subtle);
+  }
+
+  .compare-page table th[scope='col'][data-self] {
+    color: var(--fg);
+  }
+
+  .compare-page table th[scope='row'] code {
+    font-size: 12px;
+    overflow-wrap: anywhere;
+  }
+
+  .compare-num {
+    color: var(--fg-2);
+    font-family: var(--font-mono);
+    font-size: 12px;
+    white-space: nowrap;
+  }
+
+  .compare-num[data-best] {
+    color: var(--fg);
+    font-weight: 700;
+  }
+
+  .compare-rme {
+    display: block;
+    color: var(--fg-4);
+    font-family: var(--font-mono);
+    font-size: 11px;
+  }
+
+  .compare-muted {
+    color: var(--fg-4);
+  }
+
+  .compare-check {
+    font-family: var(--font-mono);
+    font-size: 12px;
+  }
+
+  .compare-check[data-status='differs'] {
+    color: var(--fg);
+    font-weight: 600;
+  }
+
+  .compare-check[data-status='no'],
+  .compare-check[data-status='n/a'] {
+    color: var(--fg-4);
+  }
+
+  .compare-css {
+    display: block;
+    margin-top: 2px;
+    color: var(--fg-3);
+    font-weight: 400;
+  }
+
+  .compare-differences > li + li {
+    margin-top: var(--space-3);
+  }
+
+  .compare-differences code {
+    font-size: 12px;
+  }
+
+  .compare-warning {
+    padding: var(--space-3) var(--space-4);
+    border: var(--hairline) solid var(--line-strong);
+    border-radius: var(--radius);
+    color: var(--fg);
+  }
+}
