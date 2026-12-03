@@ -208,8 +208,14 @@ const scenarios = [
 
       const dA = toSvgPath(boundaryPath.points);
       const dB = toSvgCompoundPath(contrastRegion.paths, { closeLoop: true });
-      return { pathA: dA.length, pathB: dB.length, hash: hashResult([dA, dB]) };
+      return { pathA: dA.length, pathB: dB.length, paths: [dA, dB] };
     },
+    // Hashing the path strings stays out of the timed `run`.
+    digest: ({ pathA, pathB, paths }) => ({
+      pathA,
+      pathB,
+      hash: hashResult(paths),
+    }),
     inspect: [
       [
         lcPlane,
@@ -335,7 +341,11 @@ const cases = scenarios.map((scenario, index) => {
   const workload = workloads[index + 1];
   const result = scenario.run();
   const work = Object.fromEntries(WORK_COUNTERS.map((key) => [key, 0]));
-  const output = { pathCount: 0, pointCount: 0, hash: hashResult(result) };
+  const output = {
+    pathCount: 0,
+    pointCount: 0,
+    hash: hashResult(scenario.digest ? scenario.digest(result) : result),
+  };
   const solvers = new Set();
   for (const [plane, queries] of scenario.inspect) {
     const inspections = inspectPlaneQueries(plane, queries, {
