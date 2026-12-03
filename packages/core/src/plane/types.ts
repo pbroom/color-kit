@@ -1,5 +1,6 @@
+import type { ContrastTargetOptions } from '../contrast/point-solver.js';
 import type { ContrastRegionPathOptions } from '../contrast/types.js';
-import type { ChromaBandMode, GamutTarget } from '../gamut/index.js';
+import type { ChromaBandMode, Gamut } from '../gamut/index.js';
 import type { PlanePoint } from '../geometry/types.js';
 import type {
   PlaneGamutRegionScope,
@@ -261,9 +262,9 @@ export interface PlaneGamutBoundaryQuery {
   kind: 'gamutBoundary';
   /**
    * Gamut whose edge is traced.
-   * @defaultValue 'srgb'
+   * @defaultValue `srgb`
    */
-  gamut?: GamutTarget;
+  gamut?: Gamut;
   /**
    * OKLCH hue in degrees. Defaults to the plane's hue (see {@link planeHue}).
    */
@@ -303,9 +304,9 @@ export interface PlaneGamutRegionQuery {
   kind: 'gamutRegion';
   /**
    * Gamut whose in-gamut area is computed.
-   * @defaultValue 'srgb'
+   * @defaultValue `srgb`
    */
-  gamut?: GamutTarget;
+  gamut?: Gamut;
   /**
    * `'viewport'` clips boundary paths to the plane window; `'full'` traces
    * them across the whole channel domain. The visible region is always
@@ -352,9 +353,9 @@ export interface PlaneChromaBandQuery {
   requestedChroma?: number;
   /**
    * Gamut that bounds the band.
-   * @defaultValue 'srgb'
+   * @defaultValue `srgb`
    */
-  gamut?: GamutTarget;
+  gamut?: Gamut;
   /** OKLCH hue in degrees. Defaults to the plane's hue (see {@link planeHue}). */
   hue?: number;
   /**
@@ -394,7 +395,7 @@ export interface PlaneChromaBandQuery {
   selectedLightness?: number;
   /**
    * Upper bound of the maximum-chroma search.
-   * @defaultValue 0.4
+   * @defaultValue `gamut.maxChroma` (0.4; 0.5 for `rec2020`)
    */
   maxChroma?: number;
   /**
@@ -417,8 +418,49 @@ export interface PlaneFallbackPointQuery {
   /** Color to gamut-map; usually out of gamut. */
   color: Color;
   /** Gamut to map into. */
-  gamut: GamutTarget;
+  gamut: Gamut;
 }
+
+/**
+ * Options of the `contrastPoint` query: where to start (`color` or `point`,
+ * exactly one), the `reference` color, and the contrast target.
+ *
+ * The target options are the metric, threshold and APCA options of the
+ * contrast region queries (`metric`, `threshold`, `level`, `apcaPreset`,
+ * `apcaPolarity`, `apcaRole`), with the same defaults: WCAG `'AA'` (4.5:1),
+ * or APCA `'body'` (Lc 60) with `'absolute'` polarity and the sampled color
+ * as text. `gamut` is optional: when set, the answer must be inside that
+ * gamut and contrast is measured as displayed in it; when omitted, any
+ * point of the plane may be returned and contrast is measured as displayed
+ * in sRGB (channels clipped, as `contrastRatio` measures by default).
+ */
+export type PlaneContrastPointOptions = ContrastTargetOptions & {
+  /** Color the answer must contrast with. */
+  reference: Color;
+} & (
+    | {
+        /**
+         * Color to start from. It is projected onto the plane first (as
+         * {@link colorToPlane} does, clamped to the plane window), so
+         * channels the plane fixes are replaced by the plane's values.
+         */
+        color: Color;
+        point?: never;
+      }
+    | {
+        /**
+         * Normalized plane point to start from; `x` and `y` are clamped to
+         * `[0, 1]`.
+         */
+        point: PlanePoint;
+        color?: never;
+      }
+  );
+
+/** Query for {@link getPlaneContrastPoint}. */
+export type PlaneContrastPointQuery = PlaneContrastPointOptions & {
+  kind: 'contrastPoint';
+};
 
 /** Query for {@link samplePlaneGradient}. */
 export interface PlaneGradientQuery {
@@ -443,13 +485,14 @@ export type PlaneQuery =
   | PlaneContrastRegionQuery
   | PlaneChromaBandQuery
   | PlaneFallbackPointQuery
+  | PlaneContrastPointQuery
   | PlaneGradientQuery;
 
 /** Result of {@link getPlaneGamutBoundary}. */
 export interface PlaneGamutBoundaryResult {
   kind: 'gamutBoundary';
   /** Gamut that was traced. */
-  gamut: GamutTarget;
+  gamut: Gamut;
   /** OKLCH hue the boundary was traced at, in degrees. */
   hue: number;
   /**
@@ -463,7 +506,7 @@ export interface PlaneGamutBoundaryResult {
 export interface PlaneGamutRegionResult {
   kind: 'gamutRegion';
   /** Gamut that was analyzed. */
-  gamut: GamutTarget;
+  gamut: Gamut;
   /** Scope the boundary paths were traced in. */
   scope: PlaneGamutRegionScope;
   /**
@@ -520,9 +563,44 @@ export interface PlaneChromaBandResult {
 export interface PlaneFallbackPointResult {
   kind: 'fallbackPoint';
   /** Gamut the color was mapped into. */
-  gamut: GamutTarget;
+  gamut: Gamut;
   /** Plane position of the mapped color, with the mapped color itself. */
   point: PlaneColorPoint;
+}
+
+/**
+ * Outcome of a `contrastPoint` query:
+ *
+ * - `'satisfied'`: the start point already meets the target; it is returned
+ *   unchanged.
+ * - `'adjusted'`: the start point fails; the nearest passing point is
+ *   returned.
+ * - `'unreachable'`: no point of the plane window meets the target.
+ */
+export type PlaneContrastPointStatus = 'satisfied' | 'adjusted' | 'unreachable';
+
+/** Result of {@link getPlaneContrastPoint}. */
+export interface PlaneContrastPointResult {
+  kind: 'contrastPoint';
+  /** Whether the start passed, was moved, or nothing on the plane passes. */
+  status: PlaneContrastPointStatus;
+  /**
+   * The passing point nearest to the start, with the plane's color there;
+   * `null` when `status` is `'unreachable'`.
+   */
+  point: PlaneColorPoint | null;
+  /**
+   * Contrast of `point.color` against the reference: the `contrastRatio`
+   * for WCAG, or the signed `contrastAPCA` value (roles per `apcaRole`) for
+   * APCA, measured with the query's gamut. `null` when unreachable.
+   */
+  contrast: number | null;
+  /**
+   * Euclidean distance from the start to `point` in normalized plane
+   * coordinates (each axis spans `[0, 1]`): `0` when satisfied, `null` when
+   * unreachable.
+   */
+  distance: number | null;
 }
 
 /** Result of {@link samplePlaneGradient}. */
@@ -540,6 +618,7 @@ export type PlaneQueryResult =
   | PlaneContrastRegionResult
   | PlaneChromaBandResult
   | PlaneFallbackPointResult
+  | PlaneContrastPointResult
   | PlaneGradientResult;
 
 type IsExactly<A, B> = [A] extends [B]

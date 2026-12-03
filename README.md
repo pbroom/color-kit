@@ -16,13 +16,13 @@ Everything ships in one npm package, [`@pbroom/color-kit`](./packages/color-kit)
 
 | Import path                 | What it contains                                                                                                     |
 | --------------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| `@pbroom/color-kit`         | The core engine: parsing, conversion, contrast (WCAG, APCA), harmony, manipulation, gamut mapping, and plane queries |
+| `@pbroom/color-kit`         | The everyday toolkit (parsing, conversion, contrast, harmony, manipulation, gamut mapping) plus the plane essentials |
 | `@pbroom/color-kit/core`    | Alias of the root entry                                                                                              |
-| `@pbroom/color-kit/plane`   | Plane definitions and geometry queries only (`definePlane`, `sense`, `toSvgPath`)                                    |
+| `@pbroom/color-kit/plane`   | The full plane API: standalone queries, query cache, region operations, inspection and trace types                   |
 | `@pbroom/color-kit/compute` | Plane compute scheduling on the JS backend, with telemetry                                                           |
 | `@pbroom/color-kit/hct`     | HCT helpers, isolating the bundled Material color utilities solver                                                   |
 | `@pbroom/color-kit/interop` | Tuples and typed arrays for GPU pipelines, three.js, and WebGL/WebGPU                                                |
-| `@pbroom/color-kit/driver`  | Framework-agnostic interaction driver: color state, area/slider/input mapping, expression parsing                    |
+| `@pbroom/color-kit/driver`  | Framework-agnostic interaction driver: color state, area/slider mapping, per-channel read/write math                 |
 | `@pbroom/color-kit/react`   | React state hooks plus plane renderer and geometry hooks (optional peers: `react`, `react-dom` 19+)                  |
 
 The docs site's API section has a generated reference for every entry point (generate its data locally with `pnpm docs:api`).
@@ -57,7 +57,7 @@ pnpm add @pbroom/color-kit@next
 Define a plane through a color space and query its geometry:
 
 ```ts
-import { definePlane, sense, toSvgPath } from '@pbroom/color-kit';
+import { definePlane, displayP3, sense, toSvgPath } from '@pbroom/color-kit';
 
 const plane = definePlane({
   model: 'oklch',
@@ -67,7 +67,7 @@ const plane = definePlane({
 });
 
 const query = sense(plane);
-const boundary = query.gamutBoundary({ gamut: 'display-p3' });
+const boundary = query.gamutBoundary({ gamut: displayP3 });
 const d = toSvgPath(boundary.points); // resolution-independent SVG path
 ```
 
@@ -102,9 +102,9 @@ const comp = complementary(blue);
 ### Driver (framework-agnostic UI logic)
 
 `@pbroom/color-kit/driver` holds the interaction math for color UI, with no
-framework dependency: area/slider/input coordinate mapping, expression
-parsing, slider gradient sampling, and the dual requested/displayed color
-state model. Use it from React, Svelte, plain DOM or canvas code.
+framework dependency: area/slider coordinate mapping, reading and writing
+single OKLCH, RGB or HSL channels, slider gradient sampling, and the dual
+requested/displayed color state model. Use it from React, Svelte, plain DOM or canvas code.
 
 ```typescript
 import { parse } from '@pbroom/color-kit';
@@ -207,7 +207,9 @@ palette.setActiveGamut('srgb');
 
 ### Plane Geometry
 
-`definePlane()` `sense()` `runPlaneQuery()` `toSvgPath()` `toSvgCompoundPath()` `PlaneQueryCache()`
+`definePlane()` `definePlaneFromColor()` `sense()` `toSvgPath()` `toSvgCompoundPath()` `colorToPlane()` `planeToColor()`
+
+From `@pbroom/color-kit/plane`: `runPlaneQuery()` `runPlaneQueries()` `PlaneQueryCache()` `inspectPlaneQuery()`, region operations (`unionRegions()` `intersectRegions()` `differenceRegions()` `containsPoint()`) and transforms.
 
 ### Conversion
 
@@ -215,7 +217,15 @@ palette.setActiveGamut('srgb');
 
 ### Contrast
 
-`contrastRatio()` `contrastAPCA()` `meetsAA()` `meetsAAA()` `relativeLuminance()`
+`contrastRatio()` `contrastAPCA()` `meetsAA()` `meetsAAA()` `relativeLuminance()` `ensureContrast()` `tryEnsureContrast()`
+
+`ensureContrast(color, reference, options)` returns the closest color that meets a WCAG or APCA threshold by changing OKLCH lightness only: hue is kept, and chroma is reduced only where the target gamut requires it. `tryEnsureContrast()` returns `null` instead of throwing when no lightness reaches the threshold. For the nearest passing point in any plane (not just along lightness), use the `contrastPoint` plane query: `sense(plane).contrastPoint({ color, reference, gamut })`.
+
+### Color difference
+
+`deltaEOK()` `deltaE2000()`
+
+`deltaEOK()` is the Euclidean distance in OKLab (black to white is 1). `deltaE2000()` is CIEDE2000 in CIE Lab D50 (black to white is 100). Both ignore alpha and accept colors outside sRGB.
 
 ### Harmony
 
@@ -233,13 +243,38 @@ palette.setActiveGamut('srgb');
 
 ### Gamut
 
-`inSrgbGamut()` `inP3Gamut()` `toSrgbGamut()` `toP3Gamut()`
+`srgb` `displayP3` `a98Rgb` `rec2020` `inGamut()` `toGamut()` `inSrgbGamut()` `inP3Gamut()` `inRec2020Gamut()` `toSrgbGamut()` `toP3Gamut()` `toRec2020Gamut()` `maxChromaAt()` `maxChromaForHue()` `gamutBoundaryPath()` `chromaBand()`
+
+A gamut is an imported object, never a string. Every core `gamut` option, including the plane queries' and the contrast functions', takes a `Gamut` descriptor: `srgb` (the default), `displayP3`, `a98Rgb` (Adobe RGB (1998), CSS `a98-rgb`), `rec2020`, or one of your own. Bundles carry only the gamuts they import, and a custom gamut is an object of the same shape with its own `id`, so it works exactly like a built-in. Descriptors are plain data and survive `structuredClone` and `postMessage`. Passing a string such as `'display-p3'` throws a `TypeError`; replace `{ gamut: 'display-p3' }` with `{ gamut: displayP3 }`.
+
+```ts
+import {
+  inP3Gamut,
+  inRec2020Gamut,
+  maxChromaAt,
+  rec2020,
+  toRec2020Gamut,
+  type Gamut,
+} from '@pbroom/color-kit';
+
+const vivid = { l: 0.8, c: 0.4, h: 150, alpha: 1 };
+inP3Gamut(vivid); // false
+inRec2020Gamut(vivid); // true
+maxChromaAt(0.6, 250, { gamut: rec2020 }); // 0.24578857421875
+toRec2020Gamut({ l: 0.7, c: 0.5, h: 150, alpha: 1 }).c; // ≈ 0.3612
+
+// A custom gamut: the same shape with a unique id (caches key on it).
+const mine: Gamut = { ...rec2020, id: 'my-gamut' };
+maxChromaAt(0.6, 250, { gamut: mine }); // 0.24578857421875
+```
+
+Plane query results carry the descriptor back (`result.gamut.id` is `'srgb'`, `'display-p3'`, `'a98-rgb'` or `'rec2020'`). `toCss(color, 'rec2020')` still takes a format name and writes `color(rec2020 r g b)`. The driver and React picker state model the gamut a color is displayed in and keep taking the strings `'srgb'` or `'display-p3'` (`activeGamut`, `setActiveGamut`, hook and component `gamut` options). Rec. 2020 holds all of sRGB but not quite all of Display P3: two thin slivers of P3, around its red primary and around its cyan near white, lie outside it.
 
 ### Allocation-free variants
 
 For per-pixel and per-frame loops, the hot-path functions have `*Into` twins that write into a caller-supplied `out` object (passed first) and return it. They create no result or intermediate objects and return bit-identical results to the allocating functions, which are thin wrappers over them. That is not a guarantee of zero heap allocation: JavaScript engines may still box the numbers written into object fields (V8 does in loops it does not fully inline and optimize), and V8 often optimizes away the allocating functions' short-lived objects anyway. The object-returning API stays the default; reach for `*Into` only where a profiler shows allocation or GC pressure, and benchmark the change at your call site.
 
-`toOklabInto()` `fromOklabInto()` `toLinearSrgbInto()` `fromLinearSrgbInto()` `toRgbInto()` `fromRgbInto()` `toP3Into()` `fromP3Into()` `mixInto()` `interpolateInto()` `toSrgbGamutInto()` `toP3GamutInto()`
+`toOklabInto()` `fromOklabInto()` `toLinearSrgbInto()` `fromLinearSrgbInto()` `toRgbInto()` `fromRgbInto()` `toP3Into()` `fromP3Into()` `mixInto()` `interpolateInto()` `toSrgbGamutInto()` `toP3GamutInto()` `toRec2020GamutInto()`
 
 Low-level converters: `srgbToLinearInto()` `linearToSrgbInto()` `linearRgbToOklabInto()` `oklabToLinearRgbInto()` `oklabToOklchInto()` `oklchToOklabInto()` `linearSrgbToLinearP3Into()` `linearP3ToLinearSrgbInto()` `linearP3ToP3Into()` `p3ToLinearP3Into()`
 
@@ -259,7 +294,7 @@ for (let x = 0; x < width; x++) {
 
 ### Array Interop (GPU, three.js, WebGL/WebGPU)
 
-Also available as `@pbroom/color-kit/interop`.
+Import from `@pbroom/color-kit/interop`; these are not on the root entry.
 
 `to<Space>Array()` `to<Space>Array4()` `from<Space>Array()` `from<Space>Array4()` `packColors()` `unpackColors()`, where `<Space>` is `LinearSrgb`, `Srgb`, `LinearP3`, `P3`, `Oklab`, or `Oklch`.
 
@@ -312,29 +347,6 @@ pnpm publish:next
 
 # Same flow without publishing artifacts
 pnpm publish:next:dry
-```
-
-## Agent Learnings Workflow
-
-Agent learnings use a split model:
-
-- `AGENTS.md` stores only the top 10 active evergreen learnings for fast agent context.
-- `AGENTS.learnings.archive.md` is the full historical source of truth.
-
-Use these commands:
-
-```bash
-# Add to archive only
-pnpm agents:add -- --title "Short title" --lesson "Actionable lesson"
-
-# Add/update archive and promote to active (keeps active list capped at 10)
-pnpm agents:add -- --title "Short title" --lesson "Actionable lesson" --active
-
-# Non-blocking checks (warnings only)
-pnpm agents:check
-
-# Strict checks (fails on warnings)
-pnpm agents:check:strict
 ```
 
 ## License

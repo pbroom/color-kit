@@ -25,23 +25,28 @@ import { dirname, resolve } from 'node:path';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const distEntry = resolve(here, '../dist/index.js');
+const planeEntry = resolve(here, '../dist/plane/index.js');
 
-if (!existsSync(distEntry)) {
-  console.error(
-    'Missing packages/core/dist/index.js. Run `pnpm --filter @color-kit/core build` first.',
-  );
-  process.exit(1);
+for (const entry of [distEntry, planeEntry]) {
+  if (!existsSync(entry)) {
+    console.error(
+      `Missing ${entry}. Run \`pnpm --filter @color-kit/core build\` first.`,
+    );
+    process.exit(1);
+  }
 }
 
 const {
   definePlane,
-  inspectPlaneQueries,
+  displayP3,
   parse,
   sense,
+  srgb,
   toRgb,
   toSvgPath,
   toSvgCompoundPath,
 } = await import(distEntry);
+const { inspectPlaneQueries } = await import(planeEntry);
 
 /** Untimed rounds before measuring, so the JIT has settled. */
 const WARMUP = 3;
@@ -135,7 +140,7 @@ const scenarios = [
     run: () =>
       HUES.map((hue) =>
         query.gamutBoundary({
-          gamut: 'display-p3',
+          gamut: displayP3,
           hue,
           samplingMode: 'adaptive',
           adaptiveTolerance: 0.001,
@@ -146,7 +151,7 @@ const scenarios = [
         lcPlane,
         HUES.map((hue) => ({
           kind: 'gamutBoundary',
-          gamut: 'display-p3',
+          gamut: displayP3,
           hue,
           samplingMode: 'adaptive',
           adaptiveTolerance: 0.001,
@@ -197,7 +202,7 @@ const scenarios = [
     label: 'plane.compile svg',
     run: () => {
       const boundaryPath = query.gamutBoundary({
-        gamut: 'srgb',
+        gamut: srgb,
         hue: 220,
         samplingMode: 'adaptive',
       });
@@ -222,7 +227,7 @@ const scenarios = [
         [
           {
             kind: 'gamutBoundary',
-            gamut: 'srgb',
+            gamut: srgb,
             hue: 220,
             samplingMode: 'adaptive',
           },
@@ -236,14 +241,14 @@ const scenarios = [
     id: 'gamutRegionAnalytic',
     label: 'plane.gamutRegion analytic',
     run: () => [
-      sense(lcPlane).gamutRegion({ gamut: 'srgb' }),
-      sense(hcPlane).gamutRegion({ gamut: 'display-p3' }),
-      sense(hctPlane).gamutRegion({ gamut: 'srgb' }),
+      sense(lcPlane).gamutRegion({ gamut: srgb }),
+      sense(hcPlane).gamutRegion({ gamut: displayP3 }),
+      sense(hctPlane).gamutRegion({ gamut: srgb }),
     ],
     inspect: [
-      [lcPlane, [{ kind: 'gamutRegion', gamut: 'srgb' }]],
-      [hcPlane, [{ kind: 'gamutRegion', gamut: 'display-p3' }]],
-      [hctPlane, [{ kind: 'gamutRegion', gamut: 'srgb' }]],
+      [lcPlane, [{ kind: 'gamutRegion', gamut: srgb }]],
+      [hcPlane, [{ kind: 'gamutRegion', gamut: displayP3 }]],
+      [hctPlane, [{ kind: 'gamutRegion', gamut: srgb }]],
     ],
   },
   {
@@ -251,19 +256,19 @@ const scenarios = [
     id: 'gamutRegionImplicit',
     label: 'plane.gamutRegion implicit',
     run: () => [
-      sense(oklabPlane).gamutRegion({ gamut: 'srgb' }),
-      sense(oklabPlane).gamutRegion({ gamut: 'display-p3', scope: 'full' }),
-      sense(hlPlane).gamutRegion({ gamut: 'srgb' }),
+      sense(oklabPlane).gamutRegion({ gamut: srgb }),
+      sense(oklabPlane).gamutRegion({ gamut: displayP3, scope: 'full' }),
+      sense(hlPlane).gamutRegion({ gamut: srgb }),
     ],
     inspect: [
       [
         oklabPlane,
         [
-          { kind: 'gamutRegion', gamut: 'srgb' },
-          { kind: 'gamutRegion', gamut: 'display-p3', scope: 'full' },
+          { kind: 'gamutRegion', gamut: srgb },
+          { kind: 'gamutRegion', gamut: displayP3, scope: 'full' },
         ],
       ],
-      [hlPlane, [{ kind: 'gamutRegion', gamut: 'srgb' }]],
+      [hlPlane, [{ kind: 'gamutRegion', gamut: srgb }]],
     ],
   },
 ];

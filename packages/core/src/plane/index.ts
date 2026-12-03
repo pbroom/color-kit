@@ -1,4 +1,6 @@
-export { assertGamutTarget } from '../gamut/target.js';
+export { a98Rgb, displayP3, rec2020, srgb } from '../gamut/spec.js';
+export type { Gamut, GamutTransfer } from '../gamut/spec.js';
+export { assertGamut } from '../gamut/target.js';
 
 export {
   colorToPlane,
@@ -19,6 +21,7 @@ export {
   colorAtPlanePoint,
   getPlaneChromaBand,
   getPlaneContrastBoundary,
+  getPlaneContrastPoint,
   getPlaneContrastRegion,
   getPlaneFallbackPoint,
   getPlaneGamutBoundary,
@@ -71,6 +74,10 @@ export type {
   PlaneColorPoint,
   PlaneContrastBoundaryQuery,
   PlaneContrastBoundaryResult,
+  PlaneContrastPointOptions,
+  PlaneContrastPointQuery,
+  PlaneContrastPointResult,
+  PlaneContrastPointStatus,
   PlaneContrastRegionQuery,
   PlaneContrastRegionResult,
   PlaneDefinition,

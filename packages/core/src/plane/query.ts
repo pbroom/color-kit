@@ -5,6 +5,7 @@ import { planeToColor } from './mapping.js';
 import {
   getPlaneChromaBand,
   getPlaneContrastBoundary,
+  getPlaneContrastPoint,
   getPlaneContrastRegion,
   getPlaneFallbackPoint,
   getPlaneGamutBoundary,
@@ -17,6 +18,8 @@ import type {
   PlaneChromaBandQuery,
   PlaneChromaBandResult,
   PlaneContrastBoundaryResult,
+  PlaneContrastPointOptions,
+  PlaneContrastPointResult,
   PlaneContrastRegionResult,
   PlaneContrastQueryOptions,
   PlaneDefinition,
@@ -37,6 +40,7 @@ import type {
 export {
   getPlaneChromaBand,
   getPlaneContrastBoundary,
+  getPlaneContrastPoint,
   getPlaneContrastRegion,
   getPlaneFallbackPoint,
   getPlaneGamutBoundary,
@@ -59,7 +63,8 @@ function runPlaneQueryInternal(
  * ({@link getPlaneGamutBoundary}, {@link getPlaneGamutRegion},
  * {@link getPlaneContrastBoundary}, {@link getPlaneContrastRegion},
  * {@link getPlaneChromaBand}, {@link getPlaneFallbackPoint},
- * {@link samplePlaneGradient}); useful when queries are built as data. The
+ * {@link getPlaneContrastPoint}, {@link samplePlaneGradient}); useful when
+ * queries are built as data. The
  * call is stateless: the plane is resolved on every call and nothing is
  * cached (see {@link PlaneQueryCache}).
  *
@@ -67,17 +72,17 @@ function runPlaneQueryInternal(
  * {@link PlaneDefinition}.
  * @param query - Query payload; `kind` selects the query type.
  * @returns A new result whose `kind` matches the query's.
- * @throws {TypeError} When `query.gamut` is not `'srgb'` or `'display-p3'`.
+ * @throws {TypeError} When `query.gamut` is not a `Gamut` descriptor.
  * @throws {Error} When `query.kind` is unknown or the plane or query options
  * are invalid.
  * @see {@link inspectPlaneQuery} to also capture a solver trace.
  *
  * @example
  * ```ts
- * import { definePlane, runPlaneQuery } from '@pbroom/color-kit/plane';
+ * import { definePlane, runPlaneQuery, srgb } from '@pbroom/color-kit/plane';
  *
  * const plane = definePlane({ fixed: { h: 264 } }); // OKLCH, x: l, y: c
- * const result = runPlaneQuery(plane, { kind: 'gamutBoundary', gamut: 'srgb' });
+ * const result = runPlaneQuery(plane, { kind: 'gamutBoundary', gamut: srgb });
  * if (result.kind === 'gamutBoundary') {
  *   result.points.length; // → 101
  *   result.points[0]; // → { l: 0, c: 0, x: 0, y: 1 }
@@ -100,18 +105,21 @@ export function runPlaneQuery(
  * {@link PlaneDefinition}.
  * @param queries - Query payloads to run.
  * @returns A new array with one result per query, in input order.
- * @throws {TypeError} When a query's `gamut` is not `'srgb'` or
- * `'display-p3'`.
+ * @throws {TypeError} When a query's `gamut` is not a `Gamut` descriptor.
  * @throws {Error} When a query kind is unknown or the plane or query options
  * are invalid.
  *
  * @example
  * ```ts
- * import { definePlane, runPlaneQueries } from '@pbroom/color-kit/plane';
+ * import {
+ *   definePlane,
+ *   displayP3,
+ *   runPlaneQueries,
+ * } from '@pbroom/color-kit/plane';
  *
  * const plane = definePlane({ fixed: { h: 264 } });
  * const results = runPlaneQueries(plane, [
- *   { kind: 'gamutBoundary', gamut: 'display-p3' },
+ *   { kind: 'gamutBoundary', gamut: displayP3 },
  *   { kind: 'chromaBand', requestedChroma: 0.1 },
  * ]);
  * results.map((result) => result.kind); // → ['gamutBoundary', 'chromaBand']
@@ -144,9 +152,10 @@ export function runPlaneQueries(
  *   is `'summary'`.
  *
  * Which counters and stages appear depends on the query kind: gamut-region
- * and contrast queries record solver detail; gamut-boundary, chroma-band,
- * fallback-point and gradient queries record only result counts, total time
- * and the `'metrics'` stage. Times vary between runs; never compare them for
+ * and contrast region and boundary queries record solver detail;
+ * contrast-point queries count their contrast evaluations as samples;
+ * gamut-boundary, chroma-band, fallback-point and gradient queries record
+ * only result counts, total time and the `'metrics'` stage. Times vary between runs; never compare them for
  * equality.
  *
  * @param planeDefinition - Plane to query; a {@link Plane} or any
@@ -158,7 +167,7 @@ export function runPlaneQueries(
  * `false`) the sampled scalar grid. `maxStageEntries` (default 128, clamped to
  * `[8, 512]`) caps how many cells, paths and points per path each stage keeps.
  * @returns A new `{ result, trace }` pair.
- * @throws {TypeError} When `query.gamut` is not `'srgb'` or `'display-p3'`.
+ * @throws {TypeError} When `query.gamut` is not a `Gamut` descriptor.
  * @throws {Error} When `query.kind` is unknown or the plane or query options
  * are invalid.
  * @see {@link inspectPlaneQueries}
@@ -202,8 +211,7 @@ export function inspectPlaneQuery<Result extends PlaneQuery = PlaneQuery>(
  * @param options - Trace detail applied to every query; see
  * {@link inspectPlaneQuery}.
  * @returns A new array of `{ result, trace }` pairs, in input order.
- * @throws {TypeError} When a query's `gamut` is not `'srgb'` or
- * `'display-p3'`.
+ * @throws {TypeError} When a query's `gamut` is not a `Gamut` descriptor.
  * @throws {Error} When a query kind is unknown or the plane or query options
  * are invalid.
  *
@@ -266,6 +274,11 @@ export interface PlaneSense {
   fallbackPoint: (
     query: Omit<PlaneFallbackPointQuery, 'kind'>,
   ) => PlaneFallbackPointResult;
+  /**
+   * Finds the nearest plane point that meets a contrast threshold (and,
+   * optionally, is in gamut).
+   */
+  contrastPoint: (query: PlaneContrastPointOptions) => PlaneContrastPointResult;
   /** Samples a gradient and projects each sample to plane coordinates. */
   gradient: (query: Omit<PlaneGradientQuery, 'kind'>) => PlaneGradientResult;
 }
@@ -277,8 +290,8 @@ export interface PlaneSense {
  * Each helper forwards to the matching function ({@link getPlaneGamutBoundary},
  * {@link getPlaneGamutRegion}, {@link getPlaneContrastBoundary},
  * {@link getPlaneContrastRegion}, {@link getPlaneChromaBand},
- * {@link getPlaneFallbackPoint}, {@link samplePlaneGradient}). Nothing is
- * cached: the definition is captured as given and resolved on every call.
+ * {@link getPlaneFallbackPoint}, {@link getPlaneContrastPoint},
+ * {@link samplePlaneGradient}). Nothing is cached: the definition is captured as given and resolved on every call.
  *
  * @param planeDefinition - Plane captured by every helper; a {@link Plane} or
  * any {@link PlaneDefinition}.
@@ -287,12 +300,14 @@ export interface PlaneSense {
  * @example
  * ```ts
  * import { parse } from '@pbroom/color-kit';
- * import { definePlane, sense } from '@pbroom/color-kit/plane';
+ * import { definePlane, displayP3, sense } from '@pbroom/color-kit/plane';
  *
  * const plane = sense(definePlane({ fixed: { h: 264 } }));
  * const white = parse('#ffffff');
- * plane.gamutBoundary({ gamut: 'display-p3' }).points.length; // → 101
+ * plane.gamutBoundary({ gamut: displayP3 }).points.length; // → 101
  * plane.contrastRegion({ reference: white, level: 'AA' }).paths.length; // → 1
+ * plane.contrastPoint({ point: { x: 0.8, y: 0 }, reference: white }).status;
+ * // → 'adjusted'
  * ```
  */
 export function sense(planeDefinition: PlaneDefinition): PlaneSense {
@@ -305,6 +320,7 @@ export function sense(planeDefinition: PlaneDefinition): PlaneSense {
     contrastRegion: (query) => getPlaneContrastRegion(planeDefinition, query),
     chromaBand: (query = {}) => getPlaneChromaBand(planeDefinition, query),
     fallbackPoint: (query) => getPlaneFallbackPoint(planeDefinition, query),
+    contrastPoint: (query) => getPlaneContrastPoint(planeDefinition, query),
     gradient: (query) => samplePlaneGradient(planeDefinition, query),
   };
 }

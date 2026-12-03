@@ -14,11 +14,32 @@
     "limit": "5.55 kB"
   },
   {
-    "name": "color-kit: toLinearSrgbArray (three.js / WebGL uniform)",
+    "name": "color-kit: deltaEOK",
     "path": "packages/color-kit/dist/index.js",
-    "import": "{ toLinearSrgbArray }",
+    "import": "{ deltaEOK }",
     "gzip": true,
-    "limit": "710 B"
+    "limit": "200 B"
+  },
+  {
+    "name": "color-kit: deltaEOK + deltaE2000",
+    "path": "packages/color-kit/dist/index.js",
+    "import": "{ deltaEOK, deltaE2000 }",
+    "gzip": true,
+    "limit": "1.5 kB"
+  },
+  {
+    "name": "color-kit: contrastRatio",
+    "path": "packages/color-kit/dist/index.js",
+    "import": "{ contrastRatio }",
+    "gzip": true,
+    "limit": "1.2 kB"
+  },
+  {
+    "name": "color-kit: ensureContrast",
+    "path": "packages/color-kit/dist/index.js",
+    "import": "{ ensureContrast }",
+    "gzip": true,
+    "limit": "2.95 kB"
   },
   {
     "name": "@pbroom/color-kit/interop: toLinearSrgbArray",
@@ -49,6 +70,20 @@
     "limit": "30 kB"
   },
   {
+    "name": "@pbroom/color-kit/plane: definePlane + sense + toSvgPath + rec2020",
+    "path": "packages/color-kit/dist/plane/index.js",
+    "import": "{ definePlane, sense, toSvgPath, rec2020 }",
+    "gzip": true,
+    "limit": "30.4 kB"
+  },
+  {
+    "name": "@pbroom/color-kit/plane: definePlane + sense + toSvgPath + a98Rgb",
+    "path": "packages/color-kit/dist/plane/index.js",
+    "import": "{ definePlane, sense, toSvgPath, a98Rgb }",
+    "gzip": true,
+    "limit": "30.4 kB"
+  },
+  {
     "name": "@pbroom/color-kit/react: Color + useColor",
     "path": "packages/color-kit/dist/react/index.js",
     "import": "{ Color, useColor }",
@@ -70,6 +105,6 @@
     "import": "{ useGamutBoundary, useChromaBand, useContrastRegion, useFallbackPoints }",
     "ignore": ["react", "react-dom"],
     "gzip": true,
-    "limit": "40 kB"
+    "limit": "40.1 kB"
   }
 ]
