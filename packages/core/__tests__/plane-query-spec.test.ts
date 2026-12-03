@@ -34,10 +34,20 @@ const ALL_KINDS = [
 
 const DESCRIPTOR_NUMBER_KEYS = new Set(['hue', 'contrast', 'distance']);
 
-/** Rounds every float32-packed geometry value, leaving descriptor fields. */
+/**
+ * Rounds every float32-packed geometry value, leaving descriptor fields.
+ * A `contrastPoint` result decodes from its float64 descriptor, unrounded.
+ */
 function float32Geometry<T>(value: T, key?: string): T {
   // The gamut descriptor travels as is, not through the Float32 buffers.
   if (key === 'gamut') return value;
+  if (
+    value &&
+    typeof value === 'object' &&
+    (value as { kind?: unknown }).kind === 'contrastPoint'
+  ) {
+    return value;
+  }
   if (typeof value === 'number') {
     return (
       key && DESCRIPTOR_NUMBER_KEYS.has(key) ? value : Math.fround(value)
