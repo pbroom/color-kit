@@ -75,8 +75,9 @@ function fitChroma(
  * @param options - Contrast target, gamut and direction.
  * @returns A new Color, or `null` when the threshold is unreachable in the
  * allowed direction.
- * @throws {TypeError} When `gamut` is not a `Gamut` descriptor, or
- * `direction` is not `'nearest'`, `'lighter'` or `'darker'`.
+ * @throws {TypeError} When `gamut` is not a `Gamut` descriptor,
+ * `direction` is not `'nearest'`, `'lighter'` or `'darker'`, or `color.c`
+ * is not finite.
  * @throws {Error} When the threshold is out of range for the metric.
  *
  * @example
@@ -107,12 +108,17 @@ export function tryEnsureContrast(
       `ensureContrast(): unknown direction "${String(direction)}"`,
     );
   }
+  // A non-finite chroma would never finish the gamut fit.
+  if (!Number.isFinite(color.c)) {
+    throw new TypeError('ensureContrast(): color.c must be finite');
+  }
   const test = createContrastTest(
     reference,
     resolveContrastCriterion(options, 'ensureContrast()'),
     isInGamut,
   );
-  // A powerless (non-finite) hue is measured as 0 and handed back as given.
+  // A powerless (non-finite) hue is measured, and returned, as 0: handing
+  // back NaN would make the result fail the checks it was solved against.
   const sample: Color = { ...color, h: Number.isFinite(color.h) ? color.h : 0 };
   const chroma = Math.max(0, color.c);
   // The search line: the input's hue and chroma at lightness `l`, with
@@ -122,13 +128,8 @@ export function tryEnsureContrast(
     fitChroma(sample, chroma, isInGamut);
     return test.passes(sample);
   };
-  const finish = (): Color => {
-    sample.h = color.h;
-    return sample;
-  };
-
   const start = Math.min(1, Math.max(0, color.l));
-  if (passesAt(start)) return finish();
+  if (passesAt(start)) return sample;
 
   const solve = (end: number): number =>
     end === start
@@ -148,20 +149,21 @@ export function tryEnsureContrast(
       : darker;
   if (Number.isNaN(l)) return null;
   passesAt(l);
-  return finish();
+  return sample;
 }
 
 /**
  * Returns the closest color to `color` that meets a contrast threshold
  * against `reference`, changing OKLCH lightness only.
  *
- * Hue and alpha are kept. Chroma is kept wherever the target gamut can show
- * it at the new lightness and otherwise reduced only as far as needed to
- * stay in gamut (to within `1e-10` of the gamut edge, tighter than the
- * `1e-4` of {@link toGamut}). The result is always in `gamut` per
- * {@link inGamut} and passes the same
- * check the library's metrics make: `contrastRatio(result, reference,
- * { gamut })` (or `contrastAPCA`) meets the threshold, measured unrounded.
+ * Hue and alpha are kept; a powerless (non-finite) hue comes back as `0`,
+ * the hue the result was measured with. Chroma is kept wherever the target
+ * gamut can show it at the new lightness and otherwise reduced only as far
+ * as needed to stay in gamut (to within `1e-10` of the gamut edge, tighter
+ * than the `1e-4` of {@link toGamut}). The result is always in `gamut` per
+ * {@link inGamut} and passes the same check the library's metrics make:
+ * `contrastRatio(result, reference, { gamut })` (or `contrastAPCA`) meets
+ * the threshold, measured unrounded.
  * A color that already passes is returned as is, with its chroma reduced
  * the same way if it was out of gamut.
  *
@@ -186,8 +188,8 @@ export function tryEnsureContrast(
  * @throws {RangeError} When no lightness in the allowed direction reaches
  * the threshold; use {@link tryEnsureContrast} to get `null` instead.
  * @throws {TypeError} When `gamut` is not a `Gamut` descriptor (a gamut
- * name such as `'display-p3'` throws), or `direction` is not `'nearest'`,
- * `'lighter'` or `'darker'`.
+ * name such as `'display-p3'` throws), `direction` is not `'nearest'`,
+ * `'lighter'` or `'darker'`, or `color.c` is not finite.
  * @throws {Error} When the threshold is out of range for the metric.
  * @see {@link contrastRatio}
  * @see {@link contrastAPCA}
