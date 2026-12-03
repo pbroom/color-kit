@@ -110,7 +110,7 @@ export const FEATURES = [
     cells: {
       'color-kit': {
         value: 'yes',
-        note: 'sRGB, Display P3 and Rec. 2020, on unclamped linear values with the CSS Color 4 epsilon.',
+        note: 'sRGB, Display P3, Adobe RGB (1998) and Rec. 2020, on unclamped linear values with the CSS Color 4 epsilon.',
         source: '/api/core/gamut#inGamut',
       },
       'colorjs.io': {
@@ -143,7 +143,7 @@ export const FEATURES = [
     cells: {
       'color-kit': {
         value: 'yes',
-        note: 'CSS Color 4 method or chroma reduction, into sRGB, Display P3 or Rec. 2020.',
+        note: 'CSS Color 4 method or chroma reduction, into sRGB, Display P3, Adobe RGB (1998) or Rec. 2020.',
         source: '/api/core/gamut#toGamut',
       },
       'colorjs.io': {
