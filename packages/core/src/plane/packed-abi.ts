@@ -233,24 +233,14 @@ const CONTRAST_POINT_STATUSES: Record<PlaneContrastPointStatus, true> = {
   unreachable: true,
 };
 
-function isFiniteNumberFields(value: unknown, fields: string[]): boolean {
-  if (typeof value !== 'object' || value === null) return false;
-  const record = value as Record<string, unknown>;
-  return fields.every(
-    (field) =>
-      typeof record[field] === 'number' && Number.isFinite(record[field]),
-  );
-}
-
-function isFiniteColorPoint(value: unknown): value is PlaneColorPoint {
+/** Whether every key in `keys` (space-separated) is a finite number. */
+function hasFiniteFields(value: unknown, keys: string): boolean {
   return (
-    isFiniteNumberFields(value, ['x', 'y']) &&
-    isFiniteNumberFields((value as { color?: unknown }).color, [
-      'l',
-      'c',
-      'h',
-      'alpha',
-    ])
+    typeof value === 'object' &&
+    value !== null &&
+    keys
+      .split(' ')
+      .every((key) => Number.isFinite((value as Record<string, unknown>)[key]))
   );
 }
 
@@ -269,27 +259,18 @@ export function requireContrastPointFields(
       `${label} pathCount must be ${expectedPathCount} when status is "${status}".`,
     );
   }
-  const point = requireField(descriptor, 'point', label);
-  if (status === 'unreachable') {
-    if (point !== null) {
-      invalidPackedResult(
-        `${label} point must be null when status is "unreachable".`,
-      );
-    }
-  } else if (!isFiniteColorPoint(point)) {
-    invalidPackedResult(
-      `${label} point must be a point with finite x, y and color when status is "${status}".`,
-    );
-  }
-  for (const field of ['contrast', 'distance']) {
+  for (const field of ['point', 'contrast', 'distance']) {
     const value = requireField(descriptor, field, label);
     const valid =
       status === 'unreachable'
         ? value === null
-        : typeof value === 'number' && Number.isFinite(value);
+        : field === 'point'
+          ? hasFiniteFields(value, 'x y') &&
+            hasFiniteFields((value as PlaneColorPoint).color, 'l c h alpha')
+          : Number.isFinite(value);
     if (!valid) {
       invalidPackedResult(
-        `${label} ${field} must be ${status === 'unreachable' ? 'null' : 'a finite number'} when status is "${status}".`,
+        `${label} ${field} must be ${status === 'unreachable' ? 'null' : field === 'point' ? 'a point with finite x, y and color' : 'a finite number'} when status is "${status}".`,
       );
     }
   }
