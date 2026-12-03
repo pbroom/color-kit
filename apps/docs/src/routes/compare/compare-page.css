@@ -79,6 +79,26 @@
     font-weight: 700;
   }
 
+  /* Bars under the numbers: a share of the row's (or group's) largest value.
+     The baseline end is square and the data end rounded. */
+  .compare-bar {
+    display: block;
+    width: var(--bar);
+    min-width: 2px;
+    height: 4px;
+    margin-top: 4px;
+    border-radius: 0 2px 2px 0;
+    background: var(--line-strong);
+  }
+
+  .compare-bar[data-best] {
+    background: var(--best);
+  }
+
+  .compare-speed td {
+    min-width: 6.5rem;
+  }
+
   .compare-rme {
     display: block;
     color: var(--fg-4);

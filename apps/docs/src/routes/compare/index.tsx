@@ -1,3 +1,4 @@
+import type { CSSProperties } from 'react';
 import { CodeBlock } from '@/components/ui/code-block';
 import { FeatureTable } from '@/components/compare/feature-table';
 import compareJson from '@/data/compare.json';
@@ -50,7 +51,35 @@ function fasterThanSelf(benchId: string, names: Map<string, string>) {
     .sort((a, b) => b.ratio - a.ratio);
 }
 
-function SpeedCell({ result, best }: { result: SpeedResult; best: boolean }) {
+/** A bar under a number, as a share of the row's largest value. */
+function Bar({
+  value,
+  max,
+  best,
+}: {
+  value: number;
+  max: number;
+  best: boolean;
+}) {
+  return (
+    <span
+      className="compare-bar"
+      aria-hidden="true"
+      data-best={best || undefined}
+      style={{ '--bar': `${(value / max) * 100}%` } as CSSProperties}
+    />
+  );
+}
+
+function SpeedCell({
+  result,
+  best,
+  max,
+}: {
+  result: SpeedResult;
+  best: boolean;
+  max: number;
+}) {
   if (result.status !== 'measured') {
     return (
       <span className="compare-muted" title={result.reason}>
@@ -65,6 +94,7 @@ function SpeedCell({ result, best }: { result: SpeedResult; best: boolean }) {
       </span>
       <span className="compare-rme">±{result.rme.toFixed(1)}%</span>
       {best ? <span className="visually-hidden"> (fastest)</span> : null}
+      <Bar value={result.opsPerSec} max={max} best={best} />
     </>
   );
 }
@@ -246,6 +276,11 @@ export default function ComparePage({ route }: RouteModuleProps) {
                   {libraries.map((lib) => {
                     const size = data.sizes[lib.id]![group.id]!;
                     const shown = size.complete || group.id === 'all';
+                    const gzips = libraries.flatMap((other) => {
+                      const s = data.sizes[other.id]![group.id]!;
+                      return s.complete || group.id === 'all' ? [s.gzip] : [];
+                    });
+                    const smallest = size.gzip === Math.min(...gzips);
                     return (
                       <tr key={lib.id} data-self={lib.id === SELF || undefined}>
                         <th scope="row">{lib.name}</th>
@@ -254,8 +289,24 @@ export default function ComparePage({ route }: RouteModuleProps) {
                             <td className="compare-num">
                               {formatBytes(size.minified)}
                             </td>
-                            <td className="compare-num">
-                              {formatBytes(size.gzip)}
+                            <td>
+                              <span
+                                className="compare-num"
+                                data-best={smallest || undefined}
+                              >
+                                {formatBytes(size.gzip)}
+                              </span>
+                              {smallest ? (
+                                <span className="visually-hidden">
+                                  {' '}
+                                  (smallest)
+                                </span>
+                              ) : null}
+                              <Bar
+                                value={size.gzip}
+                                max={Math.max(...gzips)}
+                                best={smallest}
+                              />
                             </td>
                             <td className="compare-num">
                               {formatBytes(size.brotli)}
@@ -306,7 +357,8 @@ export default function ComparePage({ route }: RouteModuleProps) {
         <p>{data.methodology.speed}</p>
         <p>
           Operations per second, median of rounds, with the relative margin of
-          error. The fastest library in each row is in bold.
+          error. Each bar is a share of the fastest result in its row, which is
+          in green.
         </p>
         <div
           className="table-scroll breakout"
@@ -355,6 +407,7 @@ export default function ComparePage({ route }: RouteModuleProps) {
                               result.status === 'measured' &&
                               result.opsPerSec === best
                             }
+                            max={best}
                           />
                         </td>
                       );

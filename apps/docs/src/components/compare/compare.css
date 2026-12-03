@@ -183,6 +183,10 @@
     background: var(--fg-3);
   }
 
+  .compare-stat__table td[data-best] .compare-stat__bar {
+    background: var(--best);
+  }
+
   .compare-stat__value,
   .compare-stat__missing {
     color: var(--fg-2);
