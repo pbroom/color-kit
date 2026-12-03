@@ -298,6 +298,33 @@ describe('ensureContrast()', () => {
     expect(p3.c).toBeGreaterThan(srgb.c);
   });
 
+  it('returns a measurable gray for a powerless (non-finite) hue', () => {
+    for (const h of [Number.NaN, Infinity]) {
+      const gray: Color = { l: 0.7, c: 0, h, alpha: 1 };
+      // Adjusted, and already passing.
+      for (const reference of [WHITE, BLACK]) {
+        const result = ensureContrast(gray, reference);
+        // The finite hue the search measured with, the canonical
+        // achromatic hue.
+        expect(result).toMatchObject({ c: 0, h: 0, alpha: 1 });
+        expect(passesPublicChecks(result, reference, { gamut: 'srgb' })).toBe(
+          true,
+        );
+      }
+    }
+  });
+
+  it('rejects a non-finite chroma instead of searching forever', () => {
+    for (const c of [Infinity, -Infinity, Number.NaN]) {
+      expect(() =>
+        ensureContrast({ l: 0.7, c, h: 264, alpha: 1 }, WHITE),
+      ).toThrow(new TypeError('ensureContrast(): color.c must be finite'));
+      expect(() =>
+        tryEnsureContrast({ l: 0.7, c, h: 264, alpha: 1 }, WHITE),
+      ).toThrow(TypeError);
+    }
+  });
+
   it('rejects invalid options', () => {
     expect(() => ensureContrast(BLUE, WHITE, { gamut: 'p3' as never })).toThrow(
       TypeError,
