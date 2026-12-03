@@ -59,6 +59,12 @@ import {
   containsPoint,
   runPlaneQueries,
 } from '../src/plane/index.js';
+import {
+  getPackedPlaneQueryTransferables,
+  packPlaneQueryResults,
+  runPackedPlaneQueries,
+  unpackPlaneQueryResults,
+} from '../src/compute/index.js';
 
 type Vec3 = [number, number, number];
 
@@ -957,6 +963,48 @@ describe('a98Rgb plane queries', () => {
     );
     for (const result of results) {
       expect((result as { gamut: Gamut }).gamut).toBe(a98Rgb);
+    }
+
+    // Geometry travels in float32 buffers; descriptor fields (the gamut and
+    // the boundary hue) travel as is.
+    const float32Geometry = (value: unknown, key?: string): unknown => {
+      if (key === 'gamut' || key === 'hue') return value;
+      if (typeof value === 'number') return Math.fround(value);
+      if (Array.isArray(value)) {
+        return value.map((entry) => float32Geometry(entry));
+      }
+      if (value && typeof value === 'object') {
+        return Object.fromEntries(
+          Object.entries(value).map(([entryKey, entry]) => [
+            entryKey,
+            float32Geometry(entry, entryKey),
+          ]),
+        );
+      }
+      return value;
+    };
+    const expected = float32Geometry(results);
+
+    // Packed here, and packed by the compute backend from a cloned request,
+    // then cloned back out with the buffers transferred (the worker path).
+    const viaWorker = runPackedPlaneQueries(
+      structuredClone({ plane, queries: [...queries] }),
+    );
+    for (const packed of [packPlaneQueryResults(results), viaWorker]) {
+      const received = structuredClone(packed, {
+        transfer: getPackedPlaneQueryTransferables(packed),
+      });
+      const unpacked = unpackPlaneQueryResults(received);
+      expect(unpacked).toEqual(expected);
+      for (const result of unpacked) {
+        const gamut = (result as { gamut: Gamut }).gamut;
+        expect(gamut).toEqual(a98Rgb);
+        expect(gamut.id).toBe('a98-rgb');
+        // Still a usable descriptor after the round trip.
+        expect(maxChromaAt(0.6, 150, { gamut })).toBe(
+          maxChromaAt(0.6, 150, { gamut: a98Rgb }),
+        );
+      }
     }
   });
 });
