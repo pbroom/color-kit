@@ -200,6 +200,13 @@
     color: var(--fg-4);
   }
 
+  .compare-stat__detail {
+    color: var(--fg-4);
+    font-family: var(--font-mono);
+    font-size: 11px;
+    white-space: nowrap;
+  }
+
   .compare-stat__table td[data-best] .compare-stat__value {
     color: var(--best);
     font-weight: 600;

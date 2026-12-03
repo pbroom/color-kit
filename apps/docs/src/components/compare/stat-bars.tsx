@@ -1,13 +1,16 @@
-import { useId, type CSSProperties } from 'react';
+import { useId, type CSSProperties, type ReactNode } from 'react';
 import { SELF } from '@/data/compare';
 import './compare.css';
 
 export interface StatBarsProps {
-  title: string;
+  title: ReactNode;
   /** Unit and direction, e.g. `gzip bytes, smaller is better`. */
-  unit: string;
+  unit?: string;
+  /** `p` for a chart in a grid of many, so it stays out of the page outline. */
+  titleAs?: 'h3' | 'p';
   better: 'lower' | 'higher';
-  rows: { id: string; name: string; value: number | null }[];
+  /** `detail` is shown muted after the value, e.g. a margin of error. */
+  rows: { id: string; name: string; value: number | null; detail?: string }[];
   format: (value: number) => string;
   /** Shown for a library without the capability. */
   missing?: string;
@@ -21,6 +24,7 @@ export interface StatBarsProps {
 export function StatBars({
   title,
   unit,
+  titleAs: Title = 'h3',
   better,
   rows,
   format,
@@ -32,10 +36,10 @@ export function StatBars({
   const best = better === 'lower' ? Math.min(...values) : max;
   return (
     <div className="compare-stat">
-      <h3 id={titleId} className="compare-stat__title">
+      <Title id={titleId} className="compare-stat__title">
         {title}
-      </h3>
-      <p className="compare-stat__unit">{unit}</p>
+      </Title>
+      {unit ? <p className="compare-stat__unit">{unit}</p> : null}
       <table className="compare-stat__table" aria-labelledby={titleId}>
         <tbody>
           {rows.map((row) => {
@@ -60,6 +64,11 @@ export function StatBars({
                       <span className="compare-stat__value">
                         {format(row.value)}
                       </span>
+                      {row.detail ? (
+                        <span className="compare-stat__detail">
+                          {row.detail}
+                        </span>
+                      ) : null}
                       {isBest ? (
                         <span className="visually-hidden"> (best)</span>
                       ) : null}

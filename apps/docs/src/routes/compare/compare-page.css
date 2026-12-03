@@ -50,10 +50,6 @@
     width: 12%;
   }
 
-  .compare-speed {
-    min-width: 720px;
-  }
-
   .compare-page table [data-self] {
     background: var(--bg-subtle);
   }
@@ -95,8 +91,26 @@
     background: var(--best);
   }
 
-  .compare-speed td {
-    min-width: 6.5rem;
+  .compare-speed-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-8) var(--space-10);
+    margin-block: var(--space-6);
+  }
+
+  /* Two charts per row at most, so each bar has room to read. */
+  @media (min-width: 48rem) {
+    .compare-speed-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+
+  .compare-speed-grid .compare-stat__title {
+    margin-bottom: var(--space-3);
+  }
+
+  .compare-speed-grid .compare-stat__title code {
+    font-size: 12px;
   }
 
   .compare-rme {

@@ -1,6 +1,7 @@
 import type { CSSProperties } from 'react';
 import { CodeBlock } from '@/components/ui/code-block';
 import { FeatureTable } from '@/components/compare/feature-table';
+import { StatBars } from '@/components/compare/stat-bars';
 import compareJson from '@/data/compare.json';
 import {
   formatBytes,
@@ -10,7 +11,6 @@ import {
   SELF,
   type CheckResult,
   type CompareData,
-  type SpeedResult,
 } from '@/data/compare';
 import type { RouteModuleProps } from '@/site/routes';
 import './compare-page.css';
@@ -68,34 +68,6 @@ function Bar({
       data-best={best || undefined}
       style={{ '--bar': `${(value / max) * 100}%` } as CSSProperties}
     />
-  );
-}
-
-function SpeedCell({
-  result,
-  best,
-  max,
-}: {
-  result: SpeedResult;
-  best: boolean;
-  max: number;
-}) {
-  if (result.status !== 'measured') {
-    return (
-      <span className="compare-muted" title={result.reason}>
-        n/a
-      </span>
-    );
-  }
-  return (
-    <>
-      <span className="compare-num" data-best={best || undefined}>
-        {formatOps(result.opsPerSec)}
-      </span>
-      <span className="compare-rme">±{result.rme.toFixed(1)}%</span>
-      {best ? <span className="visually-hidden"> (fastest)</span> : null}
-      <Bar value={result.opsPerSec} max={max} best={best} />
-    </>
   );
 }
 
@@ -357,66 +329,33 @@ export default function ComparePage({ route }: RouteModuleProps) {
         <p>{data.methodology.speed}</p>
         <p>
           Operations per second, median of rounds, with the relative margin of
-          error. Each bar is a share of the fastest result in its row, which is
-          in green.
+          error. Each chart is one task; bars share a baseline and are scaled to
+          that task's fastest result, which is in green.
         </p>
-        <div
-          className="table-scroll breakout"
-          role="region"
-          aria-label="Operations per second by task and library"
-          tabIndex={0}
-        >
-          <table className="compare-numbers compare-speed">
-            <thead>
-              <tr>
-                <th scope="col">Task</th>
-                {libraries.map((lib) => (
-                  <th
-                    key={lib.id}
-                    scope="col"
-                    data-self={lib.id === SELF || undefined}
-                  >
-                    {lib.name}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {data.benches.map((bench) => {
-                const row = data.speed[bench.id]!;
-                const best = Math.max(
-                  ...Object.values(row).map((r) =>
-                    r.status === 'measured' ? r.opsPerSec : 0,
-                  ),
-                );
-                return (
-                  <tr key={bench.id}>
-                    <th scope="row">
-                      <code>{bench.label}</code>
-                    </th>
-                    {libraries.map((lib) => {
-                      const result = row[lib.id]!;
-                      return (
-                        <td
-                          key={lib.id}
-                          data-self={lib.id === SELF || undefined}
-                        >
-                          <SpeedCell
-                            result={result}
-                            best={
-                              result.status === 'measured' &&
-                              result.opsPerSec === best
-                            }
-                            max={best}
-                          />
-                        </td>
-                      );
-                    })}
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+        <div className="compare-speed-grid breakout">
+          {data.benches.map((bench) => {
+            const row = data.speed[bench.id]!;
+            return (
+              <StatBars
+                key={bench.id}
+                title={<code>{bench.label}</code>}
+                titleAs="p"
+                better="higher"
+                format={formatOps}
+                rows={libraries.map((lib) => {
+                  const result = row[lib.id]!;
+                  return result.status === 'measured'
+                    ? {
+                        id: lib.id,
+                        name: lib.name,
+                        value: result.opsPerSec,
+                        detail: `±${result.rme.toFixed(1)}%`,
+                      }
+                    : { id: lib.id, name: lib.name, value: null };
+                })}
+              />
+            );
+          })}
         </div>
         {fasterRows.length > 0 ? (
           <>
