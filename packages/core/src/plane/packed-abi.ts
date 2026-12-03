@@ -87,6 +87,12 @@ export interface PackedFallbackPointDescriptor extends PackedPlaneQueryDescripto
 export interface PackedContrastPointDescriptor extends PackedPlaneQueryDescriptorBase<'contrastPoint'> {
   /** Outcome of the query. */
   status: PlaneContrastPointStatus;
+  /**
+   * The point and its color (float64); `null` when unreachable. The path
+   * copy is float32 like all packed geometry, and rounding can move it to
+   * the failing side of the threshold, so decoders return this one.
+   */
+  point: PlaneColorPoint | null;
   /** Contrast at the point (float64); `null` when unreachable. */
   contrast: number | null;
   /** Distance from the start point (float64); `null` when unreachable. */
@@ -227,6 +233,27 @@ const CONTRAST_POINT_STATUSES: Record<PlaneContrastPointStatus, true> = {
   unreachable: true,
 };
 
+function isFiniteNumberFields(value: unknown, fields: string[]): boolean {
+  if (typeof value !== 'object' || value === null) return false;
+  const record = value as Record<string, unknown>;
+  return fields.every(
+    (field) =>
+      typeof record[field] === 'number' && Number.isFinite(record[field]),
+  );
+}
+
+function isFiniteColorPoint(value: unknown): value is PlaneColorPoint {
+  return (
+    isFiniteNumberFields(value, ['x', 'y']) &&
+    isFiniteNumberFields((value as { color?: unknown }).color, [
+      'l',
+      'c',
+      'h',
+      'alpha',
+    ])
+  );
+}
+
 export function requireContrastPointFields(
   descriptor: object,
   label: string,
@@ -240,6 +267,18 @@ export function requireContrastPointFields(
   if (pathCount !== expectedPathCount) {
     invalidPackedResult(
       `${label} pathCount must be ${expectedPathCount} when status is "${status}".`,
+    );
+  }
+  const point = requireField(descriptor, 'point', label);
+  if (status === 'unreachable') {
+    if (point !== null) {
+      invalidPackedResult(
+        `${label} point must be null when status is "unreachable".`,
+      );
+    }
+  } else if (!isFiniteColorPoint(point)) {
+    invalidPackedResult(
+      `${label} point must be a point with finite x, y and color when status is "${status}".`,
     );
   }
   for (const field of ['contrast', 'distance']) {
