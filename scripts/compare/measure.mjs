@@ -732,18 +732,26 @@ async function timeOne(libId, benchId) {
     pathToFileURL(path.join(CACHE, `${libId}.mjs`)).href
   );
   const fn = mod[`task_${spec.fn}`];
-  const args = spec.parsed
-    ? spec.parsed.map((css) => mod.task_parse(css))
-    : spec.args;
-  const [a, b, c] = args;
-  let sink;
+  const prepare = () =>
+    spec.parsed
+      ? spec.parsed.map((css) => mod.task_parse(css))
+      : [...spec.args];
+  // With a single call site the task can be inlined into this loop. Two
+  // equal copies of the inputs, alternated per call, keep the compiler from
+  // folding constant inputs or hoisting the work out of the loop, and a
+  // slot per call keeps every result alive so no call is dropped as dead.
+  const inputs = [prepare(), prepare()];
+  const results = new Array(BATCH).fill(null);
   const bench = new Bench({
     time: BENCH_TIME_MS,
     warmupTime: BENCH_WARMUP_MS,
     throws: true,
   });
   bench.add(`${benchId}:${libId}`, () => {
-    for (let i = 0; i < BATCH; i++) sink = fn(a, b, c);
+    for (let i = 0; i < BATCH; i++) {
+      const x = inputs[i & 1];
+      results[i] = fn(x[0], x[1], x[2]);
+    }
   });
   await bench.run();
   const { result } = bench.tasks[0];
@@ -751,7 +759,7 @@ async function timeOne(libId, benchId) {
     JSON.stringify({
       hz: result.throughput.mean * BATCH,
       rme: result.latency.rme,
-      sink: typeof sink,
+      sink: typeof results[BATCH - 1],
     }),
   );
 }
