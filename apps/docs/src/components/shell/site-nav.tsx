@@ -8,7 +8,7 @@ import './sidebar.css';
 const SidebarSymbols = lazy(() => import('./sidebar-tree'));
 
 /** Groups that hold one page render as a plain top-level link. */
-const SOLO_GROUPS = new Set(['start', 'map']);
+const SOLO_GROUPS = new Set(['start', 'map', 'compare']);
 
 function matches(item: NavItem, query: string): boolean {
   return item.title.toLowerCase().includes(query);

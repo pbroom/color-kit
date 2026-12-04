@@ -15,9 +15,10 @@
  *   `apiSymbols` and linked as `/api/<entry>/<domain>#<Symbol>`. Their old
  *   page paths (`/api/<entry>/<Symbol>`) redirect to the row
  *   (`legacySymbolRedirect`).
- * - **Fixed pages** (`/`, `/api`, `/api/map`, 404) map to modules owned by
- *   their slices: `src/routes/home/**` (S3), `src/routes/api/**` (S2) and
- *   `src/routes/api/map/**` (S5).
+ * - **Fixed pages** (`/`, `/api`, `/api/map`, `/compare`, 404) map to modules
+ *   owned by their slices: `src/routes/home/**` (S3), `src/routes/api/**`
+ *   (S2), `src/routes/api/map/**` (S5) and `src/routes/compare/**` (the
+ *   library comparison, from `src/data/compare.json`).
  */
 import type { ComponentType } from 'react';
 import { memberAnchor, panelAnchor, symbolHref } from '../api/model';
@@ -32,9 +33,16 @@ export type RouteKind =
   | 'api-map'
   | 'api-entry'
   | 'api-domain'
+  | 'compare'
   | 'not-found';
 
-export type NavSection = 'start' | 'concepts' | 'guides' | 'api' | 'map';
+export type NavSection =
+  | 'start'
+  | 'concepts'
+  | 'guides'
+  | 'api'
+  | 'map'
+  | 'compare';
 
 /** Props every route module receives. MDX modules ignore them. */
 export interface RouteModuleProps {
@@ -126,6 +134,7 @@ const PAGE_MODULES = {
   apiIndex: () => import('../routes/api/index.js'),
   apiEntry: () => import('../routes/api/entry.js'),
   apiMap: () => import('../routes/api/map/index.js'),
+  compare: () => import('../routes/compare/index.js'),
   notFound: () => import('../routes/not-found.js'),
 } satisfies Record<string, RouteLoader>;
 
@@ -275,6 +284,18 @@ const fixedRoutes: SiteRoute[] = [
     source: 'src/routes/api/map/index.tsx',
     load: PAGE_MODULES.apiMap,
   },
+  {
+    path: '/compare',
+    kind: 'compare',
+    title: 'Compared with other color libraries',
+    navTitle: 'Compare',
+    description:
+      'color-kit next to colorjs.io, culori, chroma-js and d3-color: features, bundle sizes, speed and output checks from one reproducible script run.',
+    section: 'compare',
+    order: 0,
+    source: 'src/routes/compare/index.tsx',
+    load: PAGE_MODULES.compare,
+  },
 ];
 
 /** Rendered for any unknown path; prerendered to `404.html`. */
@@ -414,7 +435,7 @@ function inSection(section: NavSection): SiteRoute[] {
   return routes.filter((route) => route.section === section);
 }
 
-/** Sidebar order: Start, Concepts, Guides, API (package order), Map. */
+/** Sidebar order: Start, Concepts, Guides, API (package order), Map, Compare. */
 export const navigation: readonly NavGroup[] = [
   { id: 'start', title: 'Start', items: inSection('start').map(toItem) },
   {
@@ -447,6 +468,11 @@ export const navigation: readonly NavGroup[] = [
       })),
   },
   { id: 'map', title: 'Map', items: inSection('map').map(toItem) },
+  {
+    id: 'compare',
+    title: 'Compare',
+    items: inSection('compare').map(toItem),
+  },
 ].filter((group) => group.items.length > 0) as NavGroup[];
 
 /** Content pages in reading order, for previous/next links. */
@@ -462,4 +488,5 @@ export const SECTION_TITLES: Record<NavSection, string> = {
   guides: 'Guides',
   api: 'API',
   map: 'Map',
+  compare: 'Compare',
 };

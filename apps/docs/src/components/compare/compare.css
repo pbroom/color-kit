@@ -1,0 +1,214 @@
+/* ---------- Library comparison: feature table and stat bars ---------- */
+
+/* This stylesheet can load before app.css; the first @layer statement fixes
+   the order. */
+@layer theme, base, components, utilities;
+
+@layer components {
+  /* Positioned, so visually hidden text in off-screen columns is laid out
+     inside the scroller instead of widening the page. */
+  .compare-scroll {
+    position: relative;
+    border-top: var(--hairline) solid var(--line);
+  }
+
+  .compare-scroll:focus-visible {
+    outline: var(--focus-ring);
+    outline-offset: var(--focus-ring-offset);
+  }
+
+  .compare-table {
+    width: 100%;
+    min-width: 640px;
+    border-collapse: collapse;
+    font-size: var(--text-1);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .compare-table[data-detailed] {
+    min-width: 860px;
+  }
+
+  .compare-table th,
+  .compare-table td {
+    padding: var(--space-2) var(--space-3);
+    border-bottom: var(--hairline) solid var(--line);
+    text-align: left;
+    vertical-align: top;
+  }
+
+  .compare-table thead th {
+    color: var(--fg-3);
+    font-family: var(--font-mono);
+    font-size: 12px;
+    font-weight: 500;
+    vertical-align: bottom;
+  }
+
+  .compare-table thead th[data-self] {
+    color: var(--fg);
+    white-space: nowrap;
+  }
+
+  /* Row headers stay visible while the table scrolls sideways. */
+  .compare-table th:first-child {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    width: 9rem;
+    padding-left: 0;
+    background: var(--bg);
+  }
+
+  @media (min-width: 48rem) {
+    .compare-table th:first-child {
+      width: 11rem;
+    }
+  }
+
+  .compare-table tbody th {
+    color: var(--fg);
+    font-weight: 500;
+  }
+
+  .compare-table [data-self] {
+    background: var(--bg-subtle);
+  }
+
+  .compare-table[data-detailed] td {
+    width: 16%;
+  }
+
+  .compare-cell__value {
+    display: block;
+    color: var(--fg);
+    font-weight: 500;
+  }
+
+  .compare-cell__value[data-value='partial'] {
+    color: var(--fg-3);
+  }
+
+  .compare-cell__value[data-value='no'] {
+    color: var(--fg-4);
+    font-weight: 400;
+  }
+
+  .compare-cell__value[data-value='text'] {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    font-weight: 400;
+  }
+
+  .compare-cell__note {
+    display: block;
+    margin-top: var(--space-1);
+    color: var(--fg-3);
+    line-height: 1.45;
+  }
+
+  .compare-cell__source {
+    display: inline-block;
+    margin-top: var(--space-1);
+    color: var(--fg-4);
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    text-decoration: underline;
+    text-decoration-color: var(--line-strong);
+    text-underline-offset: 2px;
+  }
+
+  .compare-cell__source:hover {
+    color: var(--fg);
+  }
+
+  /* ---------- Stat bars ---------- */
+
+  .compare-stat__title {
+    margin: 0;
+    color: var(--fg);
+    font-size: var(--text-2);
+    font-weight: 500;
+  }
+
+  .compare-stat__unit {
+    margin: var(--space-1) 0 var(--space-3);
+    color: var(--fg-4);
+    font-size: var(--text-1);
+  }
+
+  .compare-stat__table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: var(--text-1);
+  }
+
+  .compare-stat__table th,
+  .compare-stat__table td {
+    padding: 5px 0;
+    border-top: var(--hairline) solid var(--line);
+    vertical-align: middle;
+  }
+
+  .compare-stat__table th {
+    width: 44%;
+    padding-right: var(--space-3);
+    color: var(--fg-3);
+    font-weight: 400;
+    text-align: left;
+    overflow-wrap: anywhere;
+  }
+
+  .compare-stat__table tr[data-self] th {
+    color: var(--fg);
+    font-weight: 500;
+  }
+
+  .compare-stat__cell {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+  }
+
+  .compare-stat__bar {
+    flex: 0 0 auto;
+    width: calc(var(--bar) * 0.6);
+    min-width: 2px;
+    height: 6px;
+    border-radius: 1px;
+    background: var(--line-strong);
+  }
+
+  .compare-stat__table tr[data-self] .compare-stat__bar {
+    background: var(--fg-3);
+  }
+
+  .compare-stat__table td[data-best] .compare-stat__bar {
+    background: var(--best);
+  }
+
+  .compare-stat__value,
+  .compare-stat__missing {
+    color: var(--fg-2);
+    font-family: var(--font-mono);
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  .compare-stat__missing {
+    color: var(--fg-4);
+  }
+
+  .compare-stat__detail {
+    color: var(--fg-4);
+    font-family: var(--font-mono);
+    font-size: 11px;
+    white-space: nowrap;
+  }
+
+  .compare-stat__table td[data-best] .compare-stat__value {
+    color: var(--best);
+    font-weight: 600;
+  }
+}

@@ -117,6 +117,51 @@
     text-underline-offset: 3px;
   }
 
+  /* ---------- Compared with other libraries ---------- */
+
+  .home-compare {
+    margin-top: var(--space-24);
+  }
+
+  .home-compare__note {
+    max-width: 64ch;
+    margin: calc(var(--space-2) * -1) 0 var(--space-6);
+    color: var(--fg-3);
+    text-wrap: pretty;
+  }
+
+  .home-compare__version {
+    color: var(--fg-2);
+    font-family: var(--font-mono);
+    font-size: 0.9em;
+  }
+
+  .home-compare__stats {
+    display: grid;
+    gap: var(--space-8) var(--space-8);
+    margin-top: var(--space-10);
+  }
+
+  @media (min-width: 48rem) {
+    .home-compare__stats {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+  }
+
+  .home-compare__more {
+    display: inline-block;
+    margin-top: var(--space-8);
+    color: var(--fg-3);
+    font-size: var(--text-1);
+    text-decoration: none;
+    transition: color var(--duration-1) var(--ease-out);
+  }
+
+  .home-compare__more:hover,
+  .home-compare__more:focus-visible {
+    color: var(--fg);
+  }
+
   /* ---------- Hero source ---------- */
 
   .home-source {

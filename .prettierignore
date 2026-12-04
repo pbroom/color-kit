@@ -1,3 +1,7 @@
 pnpm-lock.yaml
 .claude/
 apps/docs/src/styles/tokens.css
+scripts/compare/.cache/
+# Written by scripts/compare/measure.mjs
+apps/docs/src/data/compare.json
+apps/docs/src/data/compare-summary.json

@@ -98,6 +98,8 @@ export const SEMANTIC_COLORS = {
   '--fg-4': 'var(--gray-9)',
   '--accent': 'var(--accent-color)',
   '--focus-ring-color': 'var(--accent-color)',
+  // Best result in a comparison table: the syntax palette's green.
+  '--best': 'var(--syntax-string)',
   '--code-bg': 'var(--gray-1)',
   // Shiki CSS-variables theme: one highlighted HTML output serves both themes.
   '--shiki-foreground': 'var(--gray-12)',
@@ -154,6 +156,8 @@ export const CONTRAST_PAIRS: ReadonlyArray<{
   { fg: '--accent', bg: '--bg-subtle', min: 3 },
   { fg: '--accent', bg: '--bg-active', min: 3 },
   { fg: '--focus-ring-color', bg: '--bg', min: 3 },
+  { fg: '--best', bg: '--bg', min: 4.5 },
+  { fg: '--best', bg: '--bg-subtle', min: 4.5 },
 ];
 
 /** Resolve a semantic token to its OKLCH color in a theme. */

@@ -34,6 +34,7 @@
   --fg-4: var(--gray-9);
   --accent: var(--accent-color);
   --focus-ring-color: var(--accent-color);
+  --best: var(--syntax-string);
   --code-bg: var(--gray-1);
   --shiki-foreground: var(--gray-12);
   --shiki-background: var(--gray-1);

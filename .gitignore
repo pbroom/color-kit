@@ -58,3 +58,6 @@ apps/docs/playwright-report/
 
 # pr-babysit state.
 .cursor/hooks/state/pr-babysit.json
+
+# Bundles written by the library comparison (scripts/compare)
+scripts/compare/.cache/
