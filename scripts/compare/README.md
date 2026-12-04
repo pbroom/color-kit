@@ -54,7 +54,17 @@ built `dist/`.
    library's default entry and compared with colorjs.io.
 5. **Speed.** tinybench times the same bundles: warmup, 500 ms per task, 100
    calls per sample, five rounds with the library order rotated, median
-   reported with its relative margin of error.
+   reported with its relative margin of error. Each (library, task) pair is
+   timed in its own fresh Node process every round, so V8's type feedback
+   and optimized code for one timing are never shaped by another library or
+   task (a shared timing callback made results depend on what ran before).
+   Children run with `--no-concurrent-recompilation`: with background
+   compilation, some tasks landed on different machine code from process
+   to process and timed up to ±20% apart. The timed loop alternates two
+   equal copies of the inputs and keeps every result, so once a task is
+   inlined the compiler cannot fold constant inputs or drop unused calls.
+   `--reverse` times benches and libraries in reverse order, to check that
+   results do not depend on order.
 6. **Features.** `features.mjs` is the hand-written matrix with a source for
    every cell. The script fails if a row tied to a task says `yes` for a
    library without that task or `no` for one with it, and if the
