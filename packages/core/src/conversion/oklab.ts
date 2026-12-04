@@ -37,8 +37,14 @@ export function linearRgbToOklabInto(out: Oklab, rgb: LinearRgb): Oklab {
   const g = rgb.g;
   const b = rgb.b;
   const alpha = rgb.alpha;
-  const [M1R, M1G, M1B] = LINEAR_SRGB_TO_LMS;
-  const [M2L, M2A, M2B] = LMS_TO_OKLAB;
+  // Rows are indexed, not destructured: array destructuring runs the
+  // iterator protocol, which V8 does not fully optimize away here.
+  const M1R = LINEAR_SRGB_TO_LMS[0];
+  const M1G = LINEAR_SRGB_TO_LMS[1];
+  const M1B = LINEAR_SRGB_TO_LMS[2];
+  const M2L = LMS_TO_OKLAB[0];
+  const M2A = LMS_TO_OKLAB[1];
+  const M2B = LMS_TO_OKLAB[2];
 
   // Linear sRGB to LMS
   const l = M1R[0] * r + M1R[1] * g + M1R[2] * b;
@@ -106,14 +112,17 @@ export function oklabToLinearRgbInto(out: LinearRgb, lab: Oklab): LinearRgb {
   const a = lab.a;
   const b = lab.b;
   const alpha = lab.alpha;
-  // OKLAB_TO_LMS has an all-ones first column, so only the a/b terms are needed.
-  const [[, LA, LB], [, MA, MB], [, SA, SB]] = OKLAB_TO_LMS;
-  const [RL, GL, BL] = LMS_TO_LINEAR_SRGB;
+  // OKLAB_TO_LMS has an all-ones first column, so only the a/b terms are
+  // needed. Rows are indexed, not destructured (see linearRgbToOklabInto).
+  const LMS = OKLAB_TO_LMS;
+  const RL = LMS_TO_LINEAR_SRGB[0];
+  const GL = LMS_TO_LINEAR_SRGB[1];
+  const BL = LMS_TO_LINEAR_SRGB[2];
 
   // OKLAB to LMS (cube roots)
-  const l_ = L + LA * a + LB * b;
-  const m_ = L + MA * a + MB * b;
-  const s_ = L + SA * a + SB * b;
+  const l_ = L + LMS[0][1] * a + LMS[0][2] * b;
+  const m_ = L + LMS[1][1] * a + LMS[1][2] * b;
+  const s_ = L + LMS[2][1] * a + LMS[2][2] * b;
 
   // Cube (undo non-linearity)
   const l = l_ * l_ * l_;

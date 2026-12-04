@@ -134,9 +134,31 @@ export function linearToSrgb(linear: LinearRgb): Rgb {
 export function rgbToHex(rgb: Rgb): string {
   const { r, g, b, alpha } = rgb;
   assertFinite('rgbToHex', r, g, b, alpha);
-  const byte = (value: number) =>
-    clamp(Math.round(value), 0, 255).toString(16).padStart(2, '0');
-  return `#${byte(r)}${byte(g)}${byte(b)}${alpha < 1 ? byte(alpha * 255) : ''}`;
+  // Pack the bytes and emit `#` plus six digits with one fromCharCode call:
+  // no per-channel radix conversion, padding or concatenation.
+  const v = (toByte(r) << 16) | (toByte(g) << 8) | toByte(b);
+  const hex = String.fromCharCode(
+    35,
+    hexDigit(v >> 20),
+    hexDigit((v >> 16) & 15),
+    hexDigit((v >> 12) & 15),
+    hexDigit((v >> 8) & 15),
+    hexDigit((v >> 4) & 15),
+    hexDigit(v & 15),
+  );
+  if (alpha >= 1) return hex;
+  const a = toByte(alpha * 255);
+  return hex + String.fromCharCode(hexDigit(a >> 4), hexDigit(a & 15));
+}
+
+/** Round and clamp a channel to an integer byte. */
+function toByte(value: number): number {
+  return clamp(Math.round(value), 0, 255);
+}
+
+/** Lowercase ASCII code of one hex digit (`0-15`). */
+function hexDigit(nibble: number): number {
+  return nibble + (nibble < 10 ? 48 : 87);
 }
 
 const HEX_PATTERN = /^#?(?:[\da-f]{3,4}|[\da-f]{6}|[\da-f]{8})$/i;
