@@ -14,7 +14,9 @@ import os from 'node:os';
 import path from 'node:path';
 import process from 'node:process';
 import console from 'node:console';
+import { execFile } from 'node:child_process';
 import { createRequire } from 'node:module';
+import { promisify } from 'node:util';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { LIBRARIES } from './libraries.mjs';
 import { FEATURES } from './features.mjs';
@@ -29,6 +31,8 @@ const SUMMARY_SIZE_GROUP = 'basic';
 const SUMMARY_BENCHES = ['gamut-map', 'parse-hex'];
 const CACHE = path.join(HERE, '.cache');
 const QUICK = process.argv.includes('--quick');
+/** Time benches and libraries in reverse order (to check order independence). */
+const REVERSE = process.argv.includes('--reverse');
 
 const BENCH_TIME_MS = QUICK ? 60 : 500;
 const BENCH_WARMUP_MS = QUICK ? 20 : 150;
@@ -713,7 +717,56 @@ function median(values) {
   return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
 }
 
-let sink;
+const execFileAsync = promisify(execFile);
+const SELF_PATH = fileURLToPath(import.meta.url);
+
+/**
+ * Child side: time one (library, bench) pair in this fresh process and
+ * print the sample as JSON. Only this one task ever runs through the timed
+ * callback here, so its JIT type feedback and optimized code cannot be
+ * shaped by other libraries or tasks, or by the order they ran in.
+ */
+async function timeOne(libId, benchId) {
+  const spec = BENCHES.find((b) => b.id === benchId);
+  const mod = await import(
+    pathToFileURL(path.join(CACHE, `${libId}.mjs`)).href
+  );
+  const fn = mod[`task_${spec.fn}`];
+  const args = spec.parsed
+    ? spec.parsed.map((css) => mod.task_parse(css))
+    : spec.args;
+  const [a, b, c] = args;
+  let sink;
+  const bench = new Bench({
+    time: BENCH_TIME_MS,
+    warmupTime: BENCH_WARMUP_MS,
+    throws: true,
+  });
+  bench.add(`${benchId}:${libId}`, () => {
+    for (let i = 0; i < BATCH; i++) sink = fn(a, b, c);
+  });
+  await bench.run();
+  const { result } = bench.tasks[0];
+  process.stdout.write(
+    JSON.stringify({
+      hz: result.throughput.mean * BATCH,
+      rme: result.latency.rme,
+      sink: typeof sink,
+    }),
+  );
+}
+
+/** Parent side: one sample from a fresh Node process. */
+async function timeInChild(libId, benchId) {
+  const { stdout } = await execFileAsync(process.execPath, [
+    SELF_PATH,
+    '--child',
+    libId,
+    benchId,
+    ...(QUICK ? ['--quick'] : []),
+  ]);
+  return JSON.parse(stdout);
+}
 
 async function runBenchmarks(runtime) {
   const plan = [];
@@ -730,43 +783,28 @@ async function runBenchmarks(runtime) {
         plan.push({ spec, lib, skip: 'input not supported' });
         continue;
       }
-      plan.push({ spec, lib, fn, args });
+      plan.push({ spec, lib });
     }
   }
+  const benches = REVERSE ? [...BENCHES].reverse() : BENCHES;
+  const libraries = REVERSE ? [...LIBRARIES].reverse() : LIBRARIES;
   const samples = new Map();
   for (let round = 0; round < ROUNDS; round++) {
     // Rotate library order each round so no library always runs first.
-    const order = LIBRARIES.map(
-      (_, i) => LIBRARIES[(i + round) % LIBRARIES.length].id,
+    const order = libraries.map(
+      (_, i) => libraries[(i + round) % libraries.length].id,
     );
-    for (const spec of BENCHES) {
-      const bench = new Bench({
-        time: BENCH_TIME_MS,
-        warmupTime: BENCH_WARMUP_MS,
-        throws: true,
-      });
+    for (const spec of benches) {
       for (const libId of order) {
         const item = plan.find((p) => p.spec === spec && p.lib.id === libId);
         if (!item || item.skip) continue;
-        const { fn, args } = item;
-        const [a, b, c] = args;
-        bench.add(`${spec.id}:${libId}`, () => {
-          for (let i = 0; i < BATCH; i++) sink = fn(a, b, c);
-        });
-      }
-      await bench.run();
-      for (const task of bench.tasks) {
-        const result = task.result;
-        if (!samples.has(task.name)) samples.set(task.name, []);
-        samples.get(task.name).push({
-          hz: result.throughput.mean * BATCH,
-          rme: result.latency.rme,
-        });
+        const name = `${spec.id}:${libId}`;
+        if (!samples.has(name)) samples.set(name, []);
+        samples.get(name).push(await timeInChild(libId, spec.id));
       }
     }
     console.log(`  round ${round + 1}/${ROUNDS} done`);
   }
-  if (sink === Symbol.for('never')) console.log(sink);
   const out = {};
   for (const spec of BENCHES) {
     out[spec.id] = {};
@@ -1013,7 +1051,7 @@ async function main() {
     methodology: {
       bundles:
         'Each group is a small ESM entry that imports only what its tasks call, bundled by esbuild with the same settings for every library: format esm, platform browser, target es2022, minify, tree shaking on, license comments dropped. Sizes are the minified bytes, gzip (zlib level 9) and brotli (quality 11). "The whole default entry" bundles the package root as most apps import it.',
-      speed: `tinybench ${(await packageJson('tinybench')).version}, ${BENCH_WARMUP_MS} ms warmup and ${BENCH_TIME_MS} ms per task, ${BATCH} calls per sample, ${ROUNDS} rounds with the library order rotated each round; reported value is the median of the rounds. Timing runs the same minified bundles that are measured for size, in one Node process. Inputs are prepared outside the timed loop: parsed colors are each library's own parsed object, and OKLCH inputs are plain numbers turned into the library's color object inside the timed call.`,
+      speed: `tinybench ${(await packageJson('tinybench')).version}, ${BENCH_WARMUP_MS} ms warmup and ${BENCH_TIME_MS} ms per task, ${BATCH} calls per sample, ${ROUNDS} rounds with the library order rotated each round; reported value is the median of the rounds. Every library and task is timed in its own fresh Node process in every round, so no timing shares JIT state with another library or task. Timing runs the same minified bundles that are measured for size. Inputs are prepared outside the timed loop: parsed colors are each library's own parsed object, and OKLCH inputs are plain numbers turned into the library's color object inside the timed call.`,
       checks: `Before timing, every task's output is compared with colorjs.io on several inputs. Colors are compared as ΔEOK computed by this script, hex strings per 0-255 channel, numbers as absolute differences. OKLab and OKLCH mixes are compared on each library's OKLCH coordinates for the result, not on sRGB, because some midpoints fall outside sRGB. A library "differs" when any input is outside the stated tolerance; the inputs and values are listed.`,
       parsing: `Each of ${SYNTAXES.length} CSS color strings is parsed with the library's default entry and compared with colorjs.io (ΔEOK ≤ 0.002 and alpha within 0.002). "differs" means it parsed but produced another color. The list covers CSS Color 4 syntax only; it is not a conformance suite, and CSS Color 5 (color-mix(), relative colors) is not checked.`,
       caveats:
@@ -1049,4 +1087,9 @@ async function main() {
   );
 }
 
-await main();
+const CHILD = process.argv.indexOf('--child');
+if (CHILD === -1) {
+  await main();
+} else {
+  await timeOne(process.argv[CHILD + 1], process.argv[CHILD + 2]);
+}
