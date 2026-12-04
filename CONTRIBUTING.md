@@ -39,7 +39,7 @@ Node 20+ and pnpm are required.
 
 - Core math (gamut boundaries, plane queries, contrast regions) is the most test-critical surface — changes there need tests.
 - `pnpm --filter @color-kit/core test` for engine-only runs.
-- New public API needs docs: an MDX page under `apps/docs` and, where useful, a runnable demo.
+- New public API needs TSDoc: the API reference is generated from it. Add an MDX note under `apps/docs/src/content/api` or a runnable demo where useful.
 
 ## Good first contributions
 

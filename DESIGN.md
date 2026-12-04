@@ -79,9 +79,9 @@ Out-of-gamut colors are brought into gamut by **reducing chroma** (binary search
 
 ### Epsilon tolerance in gamut checks
 
-Gamut checks (`inSrgbGamut`, `inP3Gamut`) use a small **epsilon** (~0.000075) when comparing linear channel values to the [0, 1] range. Values in `[-epsilon, 1+epsilon]` are treated as in-gamut.
+Gamut checks (`inSrgbGamut`, `inP3Gamut`) use a small **epsilon** (`GAMUT_EPSILON`, 0.000075) on the gamma-encoded channels, as CSS Color 4 and colorjs.io do: encoded values in `[-epsilon, 1+epsilon]` are treated as in-gamut. The checks read unclamped linear channels, so [`linear-bounds.ts`](packages/core/src/gamut/linear-bounds.ts) converts those bounds through each transfer function; for sRGB and Display P3 they are `[-epsilon / 12.92, linearize(1 + epsilon)]`.
 
-> **Why:** Matrix math in color space conversion produces tiny floating-point errors. An in-gamut color can yield linear values like -0.00003. Without tolerance, those would be incorrectly flagged as out-of-gamut. Gamut checks must use **unclamped** linear values; using the clamped conversion pipeline would hide out-of-gamut colors. See the gamut rule in [AGENTS.md](AGENTS.md#engineering-rules).
+> **Why:** Matrix math in color space conversion produces tiny floating-point errors. An in-gamut color can yield linear values just below 0 or above 1. Without tolerance, those would be incorrectly flagged as out-of-gamut. Gamut checks must use **unclamped** linear values; using the clamped conversion pipeline would hide out-of-gamut colors.
 
 **A gamut is an imported descriptor, and Rec. 2020 has its own bounds.** Every core `gamut` option (gamut geometry, contrast metrics, `ensureContrast`, plane queries) takes a `Gamut` object: the built-in `srgb`, `displayP3`, `a98Rgb` or `rec2020`, or a custom object of the same shape. Strings are rejected with a `TypeError`. A descriptor is plain data, identified by its `id` (caches key on it, so a custom gamut needs a unique one), and survives `structuredClone` and workers. The dual-state contract above is narrower: driver and React state name the gamut a color is shown in with the string type `DisplayGamut` (`'srgb' | 'display-p3'`), which belongs to the driver package. The epsilon is defined on gamma-encoded channels, and Rec. 2020's transfer function (a 2.4 power in CSS Color 4 and colorjs.io) is not the sRGB one, so its linear bounds are `[-(epsilon ** 2.4), (1 + epsilon) ** 2.4]` rather than `[-epsilon / 12.92, linearize(1 + epsilon)]`. Every per-gamut constant a query needs (matrices, linear bounds, default chroma bound) lives in one descriptor in [packages/core/src/gamut/spec.ts](packages/core/src/gamut/spec.ts); the bounds are derived from each transfer function once, in `linear-bounds.ts`.
 
@@ -95,7 +95,7 @@ const color = { l: 0.5, c: 0.2, h: 200, alpha: 1 };
 expect(inSrgbGamut(color)).toBe(true);
 ```
 
-**Failing regression (no epsilon):** If the implementation compared raw linear values with `>= 0 && <= 1` and no epsilon, some valid sRGB colors would fail `inSrgbGamut` due to rounding. For example, a color that roundtrips from hex might produce linear values like -0.00002; without epsilon it would be wrongly classified out-of-gamut.
+**Failing regression (no epsilon):** If the implementation compared raw linear values with `>= 0 && <= 1` and no epsilon, some valid sRGB colors would fail `inSrgbGamut` due to rounding. For example, a color that roundtrips from hex might produce a linear value a rounding error below 0; without epsilon it would be wrongly classified out-of-gamut.
 
 ### Hue preservation at degenerate states
 
@@ -105,7 +105,7 @@ Hue is **stored and preserved** even when chroma is 0 or lightness is 0 or 1. Ma
 
 ### Conversion pipeline architecture
 
-All conversions use a **single canonical path**: any input format → sRGB → linear sRGB → OKLAB → OKLCH for storage; and OKLCH → OKLAB → linear sRGB → sRGB → target format for output. There are no shortcut conversions between non-sRGB spaces that could drift from this path.
+All conversions hub through **unclamped linear sRGB**: each input is linearized in its own space (sRGB, Display P3, Rec. 2020, a98-rgb) or converted from XYZ, then linear sRGB → OKLAB → OKLCH for storage; output runs the same path in reverse. Linear sRGB is not clamped, so wide-gamut colors pass through the hub intact. There are no shortcut conversions (e.g. HSL ↔ OKLCH directly) that could drift from this path.
 
 > **Why:** A single pipeline guarantees consistency and makes roundtrip and gamut behavior predictable. Shortcuts (e.g. HSL ↔ OKLCH directly) could introduce subtle differences and make debugging and testing harder.
 
@@ -117,9 +117,7 @@ Maximum chroma at a given (L, H) or (H) and gamut boundary paths are computed wi
 
 ### HCT considerations
 
-HCT (Material Design 3: Hue, Chroma, Tone) is **deferred**. Core has HCT conversion and helpers (`toHct`, `maxHctChromaForHue`, `maxHctPeakToneForHue`) but the full HCT workflow and token integration are not in v1 scope.
-
-> **Why:** HCT depends on CAM16 and a tone solver. The dependency choice (Material’s implementation vs internal math) and how HCT fits into the OKLCH-first pipeline are still open. v1 focuses on OKLCH, sRGB, and P3; HCT is a later addition once the dependency and API are decided.
+HCT (Material Design 3: Hue, Chroma, Tone) uses the solver from Material color utilities, bundled at build time (see [No runtime dependencies](#no-runtime-dependencies)). `toHct`, `fromHct`, `maxHctChromaForHue` and `maxHctPeakToneForHue` ship from the root entry; `@pbroom/color-kit/hct` carries only the `maxHct*` helpers. `fromHct` goes through Material's 8-bit sRGB output, so HCT colors are sRGB-bounded.
 
 ---
 
@@ -236,25 +234,25 @@ The public package is published to **npm** as `@pbroom/color-kit`, with `@pbroom
 
 > **Why:** Design tools need multiple colors (foreground/background, palette, gradient stops) with coherent settings. A single `useColor` per context would duplicate settings and make shared overlays (e.g. contrast against “background”) harder.
 
-### Legend State for performance
+### Fine-grained subscriptions for performance
 
-React state for high-frequency updates (e.g. during drag) uses **Legend State** (or similar) for fine-grained reactivity so only dependent subscribers re-run, not the whole tree.
+Shared color state lives in a minimal external store (`createColorStore`, read through `useSyncExternalStore`); `useColorStoreSelector` subscribes to one slice, so only dependent subscribers re-run during drag, not the whole tree.
 
-> **Why:** Reduces re-renders during pointer move. The contract is that **canonical color state** (requested, displayed) still lives in one place (Color context); Legend State is used for derived values and ephemeral preview state, not as a second source of truth.
+> **Why:** Reduces re-renders during pointer move. The contract is that **canonical color state** (requested, displayed) still lives in one place (Color context), not in a second source of truth.
 
 ### Functional state updates
 
 `useMultiColor` (and any batch-update path) uses **functional updates** when computing the next state from the previous (e.g. `setState(prev => ({ ...prev, ... }))`).
 
-> **Why:** Batched React updates can apply multiple setState calls in one tick; closure-based updates can see stale `prev`, so sequential edits in one event can be dropped. Functional updates always see the latest committed state. See [AGENTS.md](AGENTS.md#engineering-rules).
+> **Why:** Batched React updates can apply multiple setState calls in one tick; closure-based updates can see stale `prev`, so sequential edits in one event can be dropped. Functional updates always see the latest committed state.
 
 ---
 
 ## 7. Performance
 
-### Performance budgets as release gates
+### Performance targets
 
-Targets are defined as **release gates**:
+These are targets, not CI gates. CI gates only the core plane benchmark, against a ratcheting baseline ([packages/core/bench/README.md](packages/core/bench/README.md)).
 
 - Slider drag: p95 update ≤ 8 ms.
 - Area drag: p95 update ≤ 10 ms.
@@ -264,7 +262,7 @@ Targets are defined as **release gates**:
 
 Hardware baselines: Apple Silicon (e.g. M1/M2 MacBook Air), mid-tier Intel i5-class Windows laptop.
 
-> **Why:** So that interaction stays smooth on typical design-tool hardware. Budgets are enforced in CI once baseline variance is characterized; initially they may be non-blocking for calibration.
+> **Why:** So that interaction stays smooth on typical design-tool hardware.
 
 ### Interaction-frequency update model
 
@@ -338,7 +336,7 @@ it('preserves hue and chroma when setting L to 0', () => {
 
 ### Test gates per milestone
 
-Each feature area has associated test files that must pass before it is considered done. Release gate: `pnpm build`, `pnpm test`, `pnpm format:check`, and (when implemented) a11y suite.
+Each feature area has associated test files that must pass before it is considered done. Release gate: `pnpm release:verify` (preprod guard, build, artifact checks, tests, lint).
 
 > **Why:** Ensures that delivered features are guarded by regression tests and that the build stays green before merging.
 
@@ -346,14 +344,14 @@ Each feature area has associated test files that must pass before it is consider
 
 ## 10. Alternatives Considered
 
-| Alternative                                | Decision | Reason                                                                                                                                 |
-| ------------------------------------------ | -------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| **culori for core math**                   | Rejected | Need full control over gamut mapping and precision; an in-house core keeps bundle small and behavior predictable.                      |
-| **CIELAB as canonical**                    | Rejected | OKLCH/OKLAB are more perceptually uniform and OKLCH is CSS-native.                                                                     |
-| **Lightness-based gamut mapping**          | Rejected | Would change perceived brightness; chroma reduction preserves lightness and hue.                                                       |
-| **Monolithic ColorPicker component**       | Rejected | Composability (Area, Slider, Input, Swatch) supports diverse UIs and keeps each primitive testable and reusable.                       |
-| **CSS Houdini for gradients**              | Not used | GPU path is WebGL for broad support and full control; Houdini could be explored later for specific effects.                            |
-| **Virtual DOM / scene graph for overlays** | Rejected | Overlays are explicit Layer/Line/Point children; no separate virtual scene. Simpler mental model and alignment with React composition. |
+| Alternative                                | Decision | Reason                                                                                                                    |
+| ------------------------------------------ | -------- | ------------------------------------------------------------------------------------------------------------------------- |
+| **culori for core math**                   | Rejected | Need full control over gamut mapping and precision; an in-house core keeps bundle small and behavior predictable.         |
+| **CIELAB as canonical**                    | Rejected | OKLCH/OKLAB are more perceptually uniform and OKLCH is CSS-native.                                                        |
+| **Lightness-based gamut mapping**          | Rejected | Would change perceived brightness; chroma reduction preserves lightness and hue.                                          |
+| **Monolithic ColorPicker component**       | Rejected | color-kit ships hooks and driver math, not components (§4); apps compose their own picker, and each piece stays testable. |
+| **CSS Houdini for gradients**              | Not used | GPU path is WebGL for broad support and full control; Houdini could be explored later for specific effects.               |
+| **Virtual DOM / scene graph for overlays** | Rejected | Overlays are geometry hook output that the caller draws (§5); no separate virtual scene.                                  |
 
 ---
 

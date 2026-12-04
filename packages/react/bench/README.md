@@ -1,6 +1,6 @@
 # Color Plane Benchmarks
 
-This directory contains the committed benchmark gate used to select the default renderer of `useColorPlaneRenderer`, plus an interaction budget for plane drags.
+This directory contains the benchmark used to select the default renderer of `useColorPlaneRenderer`, plus an interaction budget for plane drags. They run by hand, not in CI.
 
 ## Files
 
