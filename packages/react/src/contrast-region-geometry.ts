@@ -1,5 +1,4 @@
 import {
-  contrastAPCA,
   contrastRatio,
   toP3Gamut,
   toSrgbGamut,
@@ -11,6 +10,7 @@ import {
   type ContrastRegionLevel,
   type PlaneContrastRegionResult,
 } from '@color-kit/core';
+import { contrastAPCAWithOptions } from '@color-kit/core/plane';
 import { displayGamutDescriptor, type DisplayGamut } from '@color-kit/driver';
 import type { ColorAreaContrastRegionPoint } from '@color-kit/driver';
 
@@ -170,8 +170,8 @@ export function evaluateContrastCriterionScore(
   if (metric === 'apca') {
     const lc =
       (apcaRole ?? 'sample-text') === 'sample-background'
-        ? contrastAPCA(mappedReference, sample, options)
-        : contrastAPCA(sample, mappedReference, options);
+        ? contrastAPCAWithOptions(mappedReference, sample, options)
+        : contrastAPCAWithOptions(sample, mappedReference, options);
     if (apcaPolarity === 'positive') {
       return lc - threshold;
     }
