@@ -117,7 +117,7 @@ Maximum chroma at a given (L, H) or (H) and gamut boundary paths are computed wi
 
 ### HCT considerations
 
-HCT (Material Design 3: Hue, Chroma, Tone) uses the solver from Material color utilities, bundled at build time (see [No runtime dependencies](#no-runtime-dependencies)). `toHct`, `fromHct`, `maxHctChromaForHue` and `maxHctPeakToneForHue` ship from the root entry and `@pbroom/color-kit/hct`. `fromHct` goes through Material's 8-bit sRGB output, so HCT colors are sRGB-bounded.
+HCT (Material Design 3: Hue, Chroma, Tone) uses the solver from Material color utilities, bundled at build time (see [No runtime dependencies](#no-runtime-dependencies)). `toHct`, `fromHct`, `maxHctChromaForHue` and `maxHctPeakToneForHue` ship from the root entry; `@pbroom/color-kit/hct` carries only the `maxHct*` helpers. `fromHct` goes through Material's 8-bit sRGB output, so HCT colors are sRGB-bounded.
 
 ---
 
