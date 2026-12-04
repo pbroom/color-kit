@@ -15,7 +15,8 @@
  */
 
 import type { Color, LinearRgb, Oklab, P3, Rgb } from '../types.js';
-import { linearRgbToOklabInto, oklabToLinearRgbInto } from './oklab.js';
+import { degToRad } from '../utils/index.js';
+import { linearRgbToOklabInto, oklabChannelsToLinearRgbInto } from './oklab.js';
 import { oklabToOklchInto, oklchToOklabInto } from './oklch.js';
 import {
   linearP3ToLinearSrgbInto,
@@ -96,7 +97,18 @@ export function fromOklabInto(out: Color, lab: Oklab): Color {
  * ```
  */
 export function toLinearSrgbInto(out: LinearRgb, color: Color): LinearRgb {
-  return oklabToLinearRgbInto(out, oklchToOklabInto(LAB, color));
+  // oklchToOklabInto then oklabToLinearRgbInto, with the OKLab channels
+  // passed as scalars instead of through the LAB scratch object. All four
+  // fields are read before `out` is written.
+  const { l, c, h, alpha } = color;
+  const hRad = degToRad(h);
+  return oklabChannelsToLinearRgbInto(
+    out,
+    l,
+    c * Math.cos(hRad),
+    c * Math.sin(hRad),
+    alpha,
+  );
 }
 
 /**
