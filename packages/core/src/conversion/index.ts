@@ -81,7 +81,9 @@ export {
  * Convert a Color to 8-bit sRGB (`0-255` per channel).
  *
  * Out-of-gamut colors are clipped per channel to `[0, 255]` and every channel
- * is rounded to an integer; alpha passes through unchanged. Use
+ * is rounded half up to an integer; a value within `1e-9` below a `.5` tie
+ * counts as the tie, so the sRGB midpoint of black and white gives `128`.
+ * Alpha passes through unchanged. Use
  * {@link toSrgbGamut} first for a perceptual gamut map instead of a clip.
  *
  * @param color - Color to convert
@@ -125,7 +127,7 @@ export function fromRgb(rgb: Rgb): Color {
  * Convert a Color to a lowercase hex string: `#rrggbb`, or `#rrggbbaa` when
  * alpha is below 1.
  *
- * Out-of-gamut colors are clipped per channel like {@link toRgb}.
+ * Out-of-gamut colors are clipped and channels rounded like {@link toRgb}.
  *
  * @param color - Color to convert
  * @returns Hex string with a leading `#`
