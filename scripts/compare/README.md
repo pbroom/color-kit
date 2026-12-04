@@ -33,7 +33,7 @@ built `dist/`.
 1. **Tasks.** `libraries.mjs` holds, per library, one small code fragment
    per task (parse a CSS string, format hex, OKLCH to hex, sRGB gamut check,
    gamut mapping by the CSS Color 4 method and by chroma reduction, WCAG and
-   APCA contrast, ΔE2000, ΔEOK, mixing in OKLCH and in sRGB). Each fragment
+   APCA contrast, ΔE2000, ΔEOK, mixing in sRGB, OKLab and OKLCH). Each fragment
    is the minimal call from that library's docs. A library without an API
    for a task has no fragment and is reported as n/a; no task is filled in
    with extra code.
@@ -44,10 +44,11 @@ built `dist/`.
    comments). Sizes are minified, gzip (zlib level 9) and brotli (quality 11) bytes. colorjs.io and culori are measured through their tree-shakeable
    `fn` entries.
 3. **Output checks.** The "every task" bundle of each library, plus helpers
-   that expose results as linear sRGB, is imported in Node. Each task runs on
-   several inputs and is compared with colorjs.io: colors as ΔEOK (computed
-   by this script, not by any library), hex per channel, numbers as absolute
-   differences. Results outside the tolerance are listed in the JSON with
+   that expose results as linear sRGB and as OKLCH, is imported in Node.
+   Each task runs on several inputs and is compared with colorjs.io: colors
+   as ΔEOK (computed by this script, not by any library), hex per channel,
+   numbers as absolute differences. OKLab and OKLCH mixes are compared as
+   ΔEOK between OKLCH coordinates, since some midpoints are outside sRGB. Results outside the tolerance are listed in the JSON with
    inputs and values.
 4. **Parsing breadth.** A list of CSS Color 4 strings is parsed with each
    library's default entry and compared with colorjs.io.

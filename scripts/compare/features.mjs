@@ -292,7 +292,7 @@ export const FEATURES = [
       },
       d3: {
         value: 'partial',
-        note: 'RGB (with gamma), HSL, Lab, HCL and Cubehelix, plus basis splines. No OKLab or OKLCH.',
+        note: 'RGB (with gamma), HSL, CIELAB, HCL (CIE LCh) and Cubehelix, plus basis splines. No OKLab or OKLCH.',
         source: `${D3I}src/index.js`,
       },
     },

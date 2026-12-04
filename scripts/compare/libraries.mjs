@@ -18,11 +18,14 @@
  *   apca(text, background)  → APCA Lc (in the library's own scale)
  *   deltaE2000(a, b)        → CIEDE2000
  *   deltaEOK(a, b)          → Euclidean distance in OKLab
+ *   mixOklab(a, b)          → midpoint (t = 0.5) interpolated in OKLab
  *   mixOklch(a, b)          → midpoint (t = 0.5) interpolated in OKLCH
  *   mixSrgb(a, b)           → midpoint interpolated in gamma-encoded sRGB
  *
  * `helpers` are only bundled into the runtime copy used for checks: they
- * expose each result as linear-light sRGB so outputs can be compared.
+ * expose each result as linear-light sRGB (`help_linear` or `help_srgb`)
+ * and as OKLCH coordinates (`help_oklch`, for the OKLab and OKLCH mixes,
+ * whose midpoints can fall outside sRGB) so outputs can be compared.
  *
  * Calls are the minimal idiomatic ones from each library's documentation.
  * Where a library offers a factory (culori's `toGamut('rgb')`), the factory
@@ -83,9 +86,13 @@ export const LIBRARIES = [
         imports: { [CK]: ['deltaEOK'] },
         code: 'export const task_deltaEOK = (a, b) => deltaEOK(a, b);',
       },
+      mixOklab: {
+        imports: { [CK]: ['mix'] },
+        code: "export const task_mixOklab = (a, b) => mix(a, b, 0.5, { space: 'oklab' });",
+      },
       mixOklch: {
         imports: { [CK]: ['mix'] },
-        code: 'export const task_mixOklch = (a, b) => mix(a, b, 0.5);',
+        code: "export const task_mixOklch = (a, b) => mix(a, b, 0.5, { space: 'oklch' });",
       },
       mixSrgb: {
         imports: { [CK]: ['mix'] },
@@ -97,7 +104,8 @@ export const LIBRARIES = [
       code: `export const help_linear = (color) => {
   const out = toLinearSrgbInto({ r: 0, g: 0, b: 0, alpha: 1 }, color);
   return [out.r, out.g, out.b, color.alpha];
-};`,
+};
+export const help_oklch = (color) => [color.l, color.c, color.h];`,
     },
   },
   {
@@ -161,6 +169,10 @@ export const LIBRARIES = [
         imports: { [CJ]: ['deltaEOK'] },
         code: 'export const task_deltaEOK = (a, b) => deltaEOK(a, b);',
       },
+      mixOklab: {
+        imports: { [CJ]: ['mix', 'OKLab'] },
+        code: 'export const task_mixOklab = (a, b) => mix(a, b, 0.5, { space: OKLab, outputSpace: OKLab });',
+      },
       mixOklch: {
         imports: { [CJ]: ['mix', 'OKLCH'] },
         code: 'export const task_mixOklch = (a, b) => mix(a, b, 0.5, { space: OKLCH, outputSpace: OKLCH });',
@@ -171,11 +183,12 @@ export const LIBRARIES = [
       },
     },
     helpers: {
-      imports: { [CJ]: ['to', 'sRGB_Linear'] },
+      imports: { [CJ]: ['to', 'sRGB_Linear', 'OKLCH'] },
       code: `export const help_linear = (color) => {
   const out = to(color, sRGB_Linear);
   return [...out.coords.map((v) => (Number.isNaN(v) ? 0 : v)), color.alpha ?? 1];
-};`,
+};
+export const help_oklch = (color) => to(color, OKLCH).coords;`,
     },
   },
   {
@@ -256,6 +269,11 @@ export const task_deltaE2000 = (a, b) => ciede2000(a, b);`,
         code: `const euclideanOklab = differenceEuclidean('oklab');
 export const task_deltaEOK = (a, b) => euclideanOklab(a, b);`,
       },
+      mixOklab: {
+        imports: { [CU]: ['interpolate', 'useMode', 'modeRgb', 'modeOklab'] },
+        setup: ['useMode(modeRgb);', 'useMode(modeOklab);'],
+        code: "export const task_mixOklab = (a, b) => interpolate([a, b], 'oklab')(0.5);",
+      },
       mixOklch: {
         imports: { [CU]: ['interpolate', 'useMode', 'modeRgb', 'modeOklch'] },
         setup: ['useMode(modeRgb);', 'useMode(modeOklch);'],
@@ -268,12 +286,17 @@ export const task_deltaEOK = (a, b) => euclideanOklab(a, b);`,
       },
     },
     helpers: {
-      imports: { [CU]: ['converter', 'useMode', 'modeLrgb'] },
-      setup: ['useMode(modeLrgb);'],
+      imports: { [CU]: ['converter', 'useMode', 'modeLrgb', 'modeOklch'] },
+      setup: ['useMode(modeLrgb);', 'useMode(modeOklch);'],
       code: `const toLrgb = converter('lrgb');
+const toOklch = converter('oklch');
 export const help_linear = (color) => {
   const out = toLrgb(color);
   return [out.r, out.g, out.b, color.alpha ?? 1];
+};
+export const help_oklch = (color) => {
+  const out = toOklch(color);
+  return [out.l, out.c, out.h];
 };`,
     },
   },
@@ -319,6 +342,10 @@ export const help_linear = (color) => {
         imports: { [CH]: ['default as chroma'] },
         code: "export const task_deltaEOK = (a, b) => chroma.distance(a, b, 'oklab');",
       },
+      mixOklab: {
+        imports: { [CH]: ['default as chroma'] },
+        code: "export const task_mixOklab = (a, b) => chroma.mix(a, b, 0.5, 'oklab');",
+      },
       mixOklch: {
         imports: { [CH]: ['default as chroma'] },
         code: "export const task_mixOklch = (a, b) => chroma.mix(a, b, 0.5, 'oklch');",
@@ -330,7 +357,8 @@ export const help_linear = (color) => {
     },
     helpers: {
       imports: {},
-      code: `export const help_srgb = (color) => [...color.rgb(false).map((v) => v / 255), color.alpha()];`,
+      code: `export const help_srgb = (color) => [...color.rgb(false).map((v) => v / 255), color.alpha()];
+export const help_oklch = (color) => color.oklch();`,
     },
   },
   {
@@ -349,6 +377,8 @@ export const help_linear = (color) => {
         imports: {},
         code: 'export const task_formatHex = (c) => c.formatHex();',
       },
+      // No mixOklab or mixOklch: d3-interpolate's interpolateLab and
+      // interpolateHcl work in CIELAB and CIE LCh, not OKLab or OKLCH.
       mixSrgb: {
         imports: { 'd3-interpolate': ['interpolateRgb'] },
         // d3-interpolate returns a CSS `rgb()` string.

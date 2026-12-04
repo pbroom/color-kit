@@ -332,6 +332,12 @@ export default function ComparePage({ route }: RouteModuleProps) {
           error. Each chart is one task; bars share a baseline and are scaled to
           that task's fastest result, which is in green.
         </p>
+        <p>
+          The three mix charts are different operations, so their colors differ.
+          sRGB averages the gamma-encoded channels. OKLab and OKLCH find a
+          perceptual midpoint, and the OKLCH one can fall outside sRGB. d3 has
+          no OKLab or OKLCH mix.
+        </p>
         <div className="compare-speed-grid breakout">
           {data.benches.map((bench) => {
             const row = data.speed[bench.id]!;

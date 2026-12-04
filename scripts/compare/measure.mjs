@@ -39,6 +39,21 @@ const BATCH = 100;
 // ---------------------------------------------------------------------------
 // Tasks
 
+/**
+ * Pairs for the OKLab and OKLCH mixes. Their midpoints are compared as OKLCH
+ * coordinates, not sRGB, because some fall outside sRGB (red and blue in
+ * OKLCH) and libraries differ in whether and how they bring results back.
+ * The gray pairs check powerless hues.
+ */
+const PERCEPTUAL_MIX_INPUTS = [
+  ['#3b82f6', '#ef4444'],
+  ['#ff0000', '#0000ff'],
+  ['#ff0000', '#00ff00'],
+  ['#a855f7', '#22c55e'],
+  ['#777777', '#3b82f6'],
+  ['#000000', '#ffffff'],
+];
+
 /** Every task function, in display order, with how outputs are compared. */
 const FUNCTIONS = [
   {
@@ -164,17 +179,6 @@ const FUNCTIONS = [
     ],
   },
   {
-    id: 'mixOklch',
-    label: 'Mix two colors in OKLCH (t = 0.5)',
-    compare: 'color',
-    tolerance: 0.002,
-    parsedInputs: [
-      ['#3b82f6', '#ef4444'],
-      ['#ff0000', '#00ff00'],
-      ['#a855f7', '#22c55e'],
-    ],
-  },
-  {
     id: 'mixSrgb',
     label: 'Mix two colors in sRGB (t = 0.5)',
     compare: 'color',
@@ -184,6 +188,20 @@ const FUNCTIONS = [
       ['#ff0000', '#00ff00'],
       ['#a855f7', '#22c55e'],
     ],
+  },
+  {
+    id: 'mixOklab',
+    label: 'Mix two colors in OKLab (t = 0.5)',
+    compare: 'oklch',
+    tolerance: 0.002,
+    parsedInputs: PERCEPTUAL_MIX_INPUTS,
+  },
+  {
+    id: 'mixOklch',
+    label: 'Mix two colors in OKLCH (t = 0.5)',
+    compare: 'oklch',
+    tolerance: 0.002,
+    parsedInputs: PERCEPTUAL_MIX_INPUTS,
   },
 ];
 
@@ -262,15 +280,21 @@ const BENCHES = [
     parsed: ['#3b82f6', '#2563eb'],
   },
   {
-    id: 'mix-oklch',
-    fn: 'mixOklch',
-    label: 'mix #3b82f6 and #ef4444 in OKLCH',
-    parsed: ['#3b82f6', '#ef4444'],
-  },
-  {
     id: 'mix-srgb',
     fn: 'mixSrgb',
     label: 'mix #3b82f6 and #ef4444 in sRGB',
+    parsed: ['#3b82f6', '#ef4444'],
+  },
+  {
+    id: 'mix-oklab',
+    fn: 'mixOklab',
+    label: 'mix #3b82f6 and #ef4444 in OKLab',
+    parsed: ['#3b82f6', '#ef4444'],
+  },
+  {
+    id: 'mix-oklch',
+    fn: 'mixOklch',
+    label: 'mix #3b82f6 and #ef4444 in OKLCH',
     parsed: ['#3b82f6', '#ef4444'],
   },
 ];
@@ -355,6 +379,22 @@ function linearToOklab([r, g, b]) {
 function deltaEOK(x, y) {
   const a = linearToOklab(x);
   const b = linearToOklab(y);
+  return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+}
+
+/**
+ * OKLCH coordinates to OKLab. A missing or NaN hue (a powerless hue on an
+ * achromatic color) counts as 0; it only matters if chroma is not ~0.
+ */
+function oklchToOklab([l, c, h]) {
+  const rad = Number.isFinite(h) ? (h * Math.PI) / 180 : 0;
+  return [l, c * Math.cos(rad), c * Math.sin(rad)];
+}
+
+/** ΔEOK between two OKLCH coordinate triples, without leaving OKLab. */
+function deltaEOKFromOklch(x, y) {
+  const a = oklchToOklab(x);
+  const b = oklchToOklab(y);
   return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 }
 
@@ -479,6 +519,11 @@ function deviation(fnSpec, lib, mod, value, refLib, refMod, refValue) {
   switch (fnSpec.compare) {
     case 'color':
       return deltaEOK(linearOf(mod, value), linearOf(refMod, refValue));
+    case 'oklch':
+      return deltaEOKFromOklch(
+        mod.help_oklch(value),
+        refMod.help_oklch(refValue),
+      );
     case 'hex': {
       const a = hexChannels(value);
       const b = hexChannels(refValue);
@@ -495,6 +540,7 @@ function deviation(fnSpec, lib, mod, value, refLib, refMod, refValue) {
 
 const UNITS = {
   color: 'ΔEOK',
+  oklch: 'ΔEOK from OKLCH coordinates',
   hex: 'max channel difference (0-255)',
   boolean: 'mismatches',
   apca: 'Lc',
@@ -505,6 +551,11 @@ function display(fnSpec, lib, mod, value) {
   if (fnSpec.compare === 'color') {
     const [r, g, b] = linearOf(mod, value).map((v) => +v.toFixed(5));
     return `linear sRGB ${r} ${g} ${b}`;
+  }
+  if (fnSpec.compare === 'oklch') {
+    const [l, c, h] = mod.help_oklch(value);
+    const hue = Number.isFinite(h) ? +h.toFixed(2) : 'none';
+    return `oklch ${+l.toFixed(5)} ${+c.toFixed(5)} ${hue}`;
   }
   if (fnSpec.compare === 'apca') return +(value * lib.apcaScale).toFixed(3);
   if (typeof value === 'number') return +value.toFixed(6);
@@ -963,7 +1014,7 @@ async function main() {
       bundles:
         'Each group is a small ESM entry that imports only what its tasks call, bundled by esbuild with the same settings for every library: format esm, platform browser, target es2022, minify, tree shaking on, license comments dropped. Sizes are the minified bytes, gzip (zlib level 9) and brotli (quality 11). "The whole default entry" bundles the package root as most apps import it.',
       speed: `tinybench ${(await packageJson('tinybench')).version}, ${BENCH_WARMUP_MS} ms warmup and ${BENCH_TIME_MS} ms per task, ${BATCH} calls per sample, ${ROUNDS} rounds with the library order rotated each round; reported value is the median of the rounds. Timing runs the same minified bundles that are measured for size, in one Node process. Inputs are prepared outside the timed loop: parsed colors are each library's own parsed object, and OKLCH inputs are plain numbers turned into the library's color object inside the timed call.`,
-      checks: `Before timing, every task's output is compared with colorjs.io on several inputs. Colors are compared as ΔEOK computed by this script, hex strings per 0-255 channel, numbers as absolute differences. A library "differs" when any input is outside the stated tolerance; the inputs and values are listed.`,
+      checks: `Before timing, every task's output is compared with colorjs.io on several inputs. Colors are compared as ΔEOK computed by this script, hex strings per 0-255 channel, numbers as absolute differences. OKLab and OKLCH mixes are compared on each library's OKLCH coordinates for the result, not on sRGB, because some midpoints fall outside sRGB. A library "differs" when any input is outside the stated tolerance; the inputs and values are listed.`,
       parsing: `Each of ${SYNTAXES.length} CSS color strings is parsed with the library's default entry and compared with colorjs.io (ΔEOK ≤ 0.002 and alpha within 0.002). "differs" means it parsed but produced another color. The list covers CSS Color 4 syntax only; it is not a conformance suite, and CSS Color 5 (color-mix(), relative colors) is not checked.`,
       caveats:
         'Numbers are from one machine and one Node version; relative order is more stable than absolute values. Microbenchmarks reward small call overhead and may not match whole-app performance. Libraries store colors differently (color-kit OKLCH, chroma-js and d3 sRGB, colorjs.io and culori in the space they were created in), which favors each library on tasks in its own space.',
