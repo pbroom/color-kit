@@ -5,9 +5,9 @@
 
 import type { Color, LinearRgb } from '../types.js';
 import { toLinearSrgbInto } from '../conversion/into.js';
+import { applyMatrix3Into } from '../conversion/rec2020.js';
 import {
   LINEAR_SRGB_TO_XYZ_D65,
-  multiplyMatrix3,
   XYZ_D65_TO_XYZ_D50,
   xyzD50ToLab,
 } from '../conversion/xyz.js';
@@ -31,13 +31,10 @@ const DEG = Math.PI / 180;
  * rule for neutrals.
  */
 export function toLabD50(color: Color): Vec3 {
-  const { r, g, b } = toLinearSrgbInto(LINEAR, color);
-  const lab = xyzD50ToLab(
-    multiplyMatrix3(
-      XYZ_D65_TO_XYZ_D50,
-      multiplyMatrix3(LINEAR_SRGB_TO_XYZ_D65, [r, g, b]),
-    ),
-  );
+  // XYZ is carried in LINEAR's r/g/b fields; the matrix steps run in place.
+  const linear = toLinearSrgbInto(LINEAR, color);
+  applyMatrix3Into(linear, LINEAR_SRGB_TO_XYZ_D65, linear);
+  const lab = xyzD50ToLab(applyMatrix3Into(linear, XYZ_D65_TO_XYZ_D50, linear));
   if (isAchromatic(color.c)) {
     lab[1] = 0;
     lab[2] = 0;

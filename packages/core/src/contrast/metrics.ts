@@ -227,6 +227,37 @@ function apcaChannel(encoded: number): number {
     : encoded ** APCA_MAIN_TRC;
 }
 
+// The APCA response of a channel clipped at 1, with the sRGB transfer
+// function's own rounding at 1 (so it matches the general path's bits).
+const APCA_CHANNEL_AT_ONE = /* @__PURE__ */ apcaChannel(
+  /* @__PURE__ */ linearToSrgbChannel(1),
+);
+
+/**
+ * `apcaChannel(displayChannel(linear, false, true, undefined))`: clip a
+ * linear sRGB channel to `[0, 1]`, encode it and apply the APCA power, with
+ * both ends answered without a `pow` (white often lands a rounding error
+ * above 1).
+ */
+function apcaClippedSrgbChannel(linear: number): number {
+  if (linear <= 0) return 0;
+  if (linear >= 1) return APCA_CHANNEL_AT_ONE;
+  return linearToSrgbChannel(linear) ** APCA_MAIN_TRC;
+}
+
+/**
+ * {@link apcaScreenLuminance} with no options (sRGB, exact precision), the
+ * same arithmetic without the display-model dispatch.
+ */
+function apcaDefaultLuminance(color: Color): number {
+  const linear = toLinearSrgbInto(DISPLAYED, color);
+  return (
+    APCA_SR_COEFF * apcaClippedSrgbChannel(linear.r) +
+    APCA_SG_COEFF * apcaClippedSrgbChannel(linear.g) +
+    APCA_SB_COEFF * apcaClippedSrgbChannel(linear.b)
+  );
+}
+
 /**
  * APCA "screen luminance" of the displayed sRGB color. APCA intentionally
  * uses a simple 2.4 power curve here rather than the piecewise sRGB EOTF.
@@ -291,6 +322,31 @@ export function contrastAPCA(
   textColor: Color,
   bgColor: Color,
   options?: ContrastOptions,
+): number {
+  return options === undefined
+    ? apcaContrastOfLuminances(
+        apcaDefaultLuminance(textColor),
+        apcaDefaultLuminance(bgColor),
+      )
+    : contrastAPCAWithOptions(textColor, bgColor, options);
+}
+
+/**
+ * {@link contrastAPCA} for callers that always pass display options, as the
+ * contrast-region solver and the plane hooks do: the same result bit for
+ * bit, without the option-less fast path, so their bundles do not carry it.
+ * Most code should call {@link contrastAPCA}.
+ *
+ * @param textColor - Foreground (text) color.
+ * @param bgColor - Background color.
+ * @param options - Display gamut and channel precision.
+ * @returns Normalized Lc contrast, as {@link contrastAPCA} returns it.
+ * @throws {TypeError} When `options.gamut` is not a `Gamut` descriptor.
+ */
+export function contrastAPCAWithOptions(
+  textColor: Color,
+  bgColor: Color,
+  options: ContrastOptions,
 ): number {
   return apcaContrastOfLuminances(
     apcaScreenLuminance(textColor, options),

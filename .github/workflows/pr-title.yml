@@ -1,0 +1,31 @@
+name: PR title
+
+# Squash merges use the PR title as the commit subject on main, so the title
+# must be a Conventional Commit header. This lives outside ci.yml because it
+# must re-run when the title is edited, and an `edited` trigger on ci.yml would
+# re-run the build, test and benchmark jobs on every title or body edit.
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  pr-title:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      # The title reaches the script through the environment only; never
+      # interpolate it into the shell command.
+      - name: Check the PR title is a Conventional Commit header
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: node scripts/check-pr-title.mjs

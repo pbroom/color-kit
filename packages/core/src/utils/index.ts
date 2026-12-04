@@ -66,6 +66,13 @@ export function radToDeg(radians: number): number {
  * ```
  */
 export function normalizeHue(hue: number): number {
+  // Fast path with the same bits as the formula below: for |hue| < 360,
+  // `hue % 360` is `hue`, and `t % 360` for `t` in (0, 720] is at most one
+  // subtraction, exact by Sterbenz's lemma. Float `%` is a libm call in V8.
+  if (hue > -360 && hue < 360) {
+    const t = hue + 360;
+    return t < 360 ? t : t < 720 ? t - 360 : 0;
+  }
   return ((hue % 360) + 360) % 360;
 }
 

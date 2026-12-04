@@ -244,6 +244,7 @@ fi
 
 docs_changed=0
 core_changed=0
+driver_changed=0
 react_changed=0
 umbrella_changed=0
 automation_changed=0
@@ -265,6 +266,10 @@ else
         core_changed=1
         format_changed=1
         ;;
+      packages/driver/*)
+        driver_changed=1
+        format_changed=1
+        ;;
       packages/react/*)
         react_changed=1
         needs_browser_smoke_hint=1
@@ -274,7 +279,7 @@ else
         umbrella_changed=1
         format_changed=1
         ;;
-      .cursor/skills/*|.cursor/rules/*|scripts/*|.github/workflows/*|.greptile/*|greptile.json)
+      scripts/*|.github/workflows/*)
         automation_changed=1
         format_changed=1
         ;;
@@ -306,6 +311,9 @@ fi
 if [[ "$core_changed" == "1" ]]; then
   add_profile "core"
 fi
+if [[ "$driver_changed" == "1" ]]; then
+  add_profile "driver"
+fi
 if [[ "$react_changed" == "1" ]]; then
   add_profile "react"
 fi
@@ -333,8 +341,15 @@ if [[ "$core_changed" == "1" && "$workspace_changed" == "0" ]]; then
   add_command "core-test" "pnpm --filter @color-kit/core test"
 fi
 
+if [[ "$driver_changed" == "1" && "$workspace_changed" == "0" ]]; then
+  add_command "core-build-for-driver" "pnpm --filter @color-kit/core build"
+  add_command "driver-build" "pnpm --filter @color-kit/driver build"
+  add_command "driver-test" "pnpm --filter @color-kit/driver test"
+fi
+
 if [[ "$react_changed" == "1" && "$workspace_changed" == "0" ]]; then
   add_command "core-build-for-react" "pnpm --filter @color-kit/core build"
+  add_command "driver-build-for-react" "pnpm --filter @color-kit/driver build"
   add_command "react-build" "pnpm --filter @color-kit/react build"
   add_command "react-test" "pnpm --filter @color-kit/react test"
 fi

@@ -82,17 +82,17 @@ export function linearToSrgbInto(out: Rgb, linear: LinearRgb): Rgb {
   const g = linear.g;
   const b = linear.b;
   const alpha = linear.alpha;
-  out.r = clamp(Math.round(linearToSrgbChannel(r) * 255), 0, 255);
-  out.g = clamp(Math.round(linearToSrgbChannel(g) * 255), 0, 255);
-  out.b = clamp(Math.round(linearToSrgbChannel(b) * 255), 0, 255);
+  out.r = toByte(linearToSrgbChannel(r) * 255);
+  out.g = toByte(linearToSrgbChannel(g) * 255);
+  out.b = toByte(linearToSrgbChannel(b) * 255);
   out.alpha = alpha;
   return out;
 }
 
 /**
  * Convert linear-light RGB (`0-1`) to 8-bit sRGB (`0-255`) with the sRGB
- * transfer function. Each channel is rounded to an integer and clipped to
- * `[0, 255]`.
+ * transfer function. Each channel is rounded half up to an integer (a value
+ * within `1e-9` below a `.5` tie counts as the tie) and clipped to `[0, 255]`.
  *
  * @param linear - Linear-light RGB color
  * @returns A new {@link Rgb} with integer channels
@@ -113,8 +113,8 @@ export function linearToSrgb(linear: LinearRgb): Rgb {
 
 /**
  * Convert sRGB (`0-255`) to a lowercase hex string: `#rrggbb`, or
- * `#rrggbbaa` when alpha is below 1. Channels are rounded and clamped to
- * `0-255`.
+ * `#rrggbbaa` when alpha is below 1. Channels are rounded half up (a value
+ * within `1e-9` below a `.5` tie counts as the tie) and clamped to `0-255`.
  *
  * @param rgb - sRGB color; fractional and out-of-range channels are allowed
  * @returns Hex string with a leading `#`
@@ -134,9 +134,36 @@ export function linearToSrgb(linear: LinearRgb): Rgb {
 export function rgbToHex(rgb: Rgb): string {
   const { r, g, b, alpha } = rgb;
   assertFinite('rgbToHex', r, g, b, alpha);
-  const byte = (value: number) =>
-    clamp(Math.round(value), 0, 255).toString(16).padStart(2, '0');
-  return `#${byte(r)}${byte(g)}${byte(b)}${alpha < 1 ? byte(alpha * 255) : ''}`;
+  // Pack the bytes and emit `#` plus six digits with one fromCharCode call:
+  // no per-channel radix conversion, padding or concatenation.
+  const v = (toByte(r) << 16) | (toByte(g) << 8) | toByte(b);
+  const hex = String.fromCharCode(
+    35,
+    hexDigit(v >> 20),
+    hexDigit((v >> 16) & 15),
+    hexDigit((v >> 12) & 15),
+    hexDigit((v >> 8) & 15),
+    hexDigit((v >> 4) & 15),
+    hexDigit(v & 15),
+  );
+  if (alpha >= 1) return hex;
+  const a = toByte(alpha * 255);
+  return hex + String.fromCharCode(hexDigit(a >> 4), hexDigit(a & 15));
+}
+
+/**
+ * Round a channel half up and clamp it to an integer byte. A value up to
+ * `1e-9` below a `.5` tie also rounds up: conversion round trips land exact
+ * ties (the sRGB midpoint of black and white is `127.5`) up to ~1e-11 low,
+ * which would otherwise round down and give `#807f80`.
+ */
+function toByte(value: number): number {
+  return clamp(Math.round(value + 1e-9), 0, 255);
+}
+
+/** Lowercase ASCII code of one hex digit (`0-15`). */
+function hexDigit(nibble: number): number {
+  return nibble + (nibble < 10 ? 48 : 87);
 }
 
 const HEX_PATTERN = /^#?(?:[\da-f]{3,4}|[\da-f]{6}|[\da-f]{8})$/i;

@@ -6,22 +6,32 @@
  * malformed input throws instead of producing `NaN` channels.
  */
 
-import type { Color } from '../types.js';
-import type { Matrix3 } from './matrices.js';
-import { clamp, normalizeHue, srgbToLinearChannel } from '../utils/index.js';
+import type { Color, LinearRgb } from '../types.js';
+import {
+  LINEAR_P3_TO_LINEAR_SRGB,
+  LINEAR_SRGB_TO_LMS,
+  LMS_TO_OKLAB,
+  type Matrix3,
+} from './matrices.js';
+import {
+  clamp,
+  degToRad,
+  isAchromatic,
+  normalizeHue,
+  radToDeg,
+  srgbToLinearChannel,
+} from '../utils/index.js';
 import { hslToRgbUnrounded } from './hsl.js';
-import { fromLinearSrgbInto, fromP3Into, fromRgbInto } from './into.js';
+import { fromLinearSrgbInto, fromRgbInto } from './into.js';
 import { namedColorHex } from './named-colors.js';
 import { oklabToOklchInto } from './oklch.js';
-import { hexToRgb } from './srgb.js';
+import { applyMatrix3Into } from './rec2020.js';
 import {
   fromXyzInto,
   labToXyzD50,
   LINEAR_A98_RGB_TO_XYZ_D65,
   LINEAR_PROPHOTO_RGB_TO_XYZ_D50,
   LINEAR_REC2020_TO_XYZ_D65,
-  multiplyMatrix3,
-  type Vec3,
 } from './xyz.js';
 
 /** CSS `<number>` with an optional `%` or angle unit. */
@@ -42,12 +52,68 @@ const HUE = 0;
 // `[\s\S]*` (not `.*`) so the arguments may span lines: CSS whitespace
 // (space, tab, LF, CR, FF) is valid between components.
 const FUNCTION = /^(rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\(([\s\S]*)\)$/;
-/** Predefined spaces accepted inside `color()`. */
-const COLOR_SPACE =
-  /^(srgb|srgb-linear|display-p3|rec2020|a98-rgb|prophoto-rgb|xyz|xyz-d50|xyz-d65)$/;
 
 function fail(input: string, reason = ''): never {
   throw new Error(`Unable to parse color: "${input}"${reason}`);
+}
+
+/** Linear-light value of each 8-bit sRGB channel, built on first use. */
+let byteToLinear: Float64Array | undefined;
+
+/**
+ * Decode the hex digits of `s` from index `start` (3, 4, 6 or 8 of them) to
+ * a Color, or return undefined when they are not valid hex. Bit-identical to
+ * `fromRgbInto(out, hexToRgb(...))`: the table holds exactly
+ * `srgbToLinearChannel(byte / 255)`, and the rest is linearRgbToOklabInto
+ * then oklabToOklchInto, the same operations in the same order on locals.
+ */
+function parseHexDigits(s: string, start: number): Color | undefined {
+  const n = s.length - start;
+  const short = n === 3 || n === 4;
+  if (!short && n !== 6 && n !== 8) return undefined;
+  // Every channel as a byte: short forms repeat each digit (`a` is `aa`).
+  const shift = short ? 8 : 4;
+  const scale = short ? 17 : 1;
+  let v = 0;
+  for (let i = start; i < s.length; i++) {
+    let d = s.charCodeAt(i);
+    // 0-9, then a-f in either case (`| 32` lowercases ASCII letters).
+    d = d >= 48 && d <= 57 ? d - 48 : (d | 32) >= 97 ? (d | 32) - 87 : 16;
+    if (d > 15) return undefined;
+    v = (v << shift) | (d * scale);
+  }
+  let alpha = 1;
+  // 4 and 8 digits carry alpha (the only valid lengths divisible by 4).
+  if (!(n & 3)) {
+    alpha = (v & 255) / 255;
+    v >>>= 8;
+  }
+  let lut = byteToLinear;
+  if (!lut) {
+    lut = byteToLinear = new Float64Array(256);
+    for (let i = 0; i < 256; i++) lut[i] = srgbToLinearChannel(i / 255);
+  }
+  const r = lut[v >> 16];
+  const g = lut[(v >> 8) & 255];
+  const b = lut[v & 255];
+  // linearRgbToOklabInto, then oklabToOklchInto, on locals: writing through
+  // their scratch objects costs about a third of this function's time.
+  const M1R = LINEAR_SRGB_TO_LMS[0];
+  const M1G = LINEAR_SRGB_TO_LMS[1];
+  const M1B = LINEAR_SRGB_TO_LMS[2];
+  const M2 = LMS_TO_OKLAB;
+  const l_ = Math.cbrt(M1R[0] * r + M1R[1] * g + M1R[2] * b);
+  const m_ = Math.cbrt(M1G[0] * r + M1G[1] * g + M1G[2] * b);
+  const s_ = Math.cbrt(M1B[0] * r + M1B[1] * g + M1B[2] * b);
+  const A = M2[1][0] * l_ + M2[1][1] * m_ + M2[1][2] * s_;
+  const B = M2[2][0] * l_ + M2[2][1] * m_ + M2[2][2] * s_;
+  const c = Math.sqrt(A * A + B * B);
+  return {
+    l: M2[0][0] * l_ + M2[0][1] * m_ + M2[0][2] * s_,
+    c,
+    h: isAchromatic(c) ? 0 : normalizeHue(radToDeg(Math.atan2(B, A))),
+    alpha,
+  };
 }
 
 /** Sign-preserving power, the transfer shape of the `color()` RGB spaces. */
@@ -94,17 +160,19 @@ function signedPow(value: number, exponent: number): number {
  * ```
  */
 export function parse(input: string): Color {
+  // Fast path for a bare hex literal: no trim, lowercase or name lookup.
+  // Anything it rejects (surrounding whitespace, bad digits) takes the
+  // general path below, which accepts or throws exactly as before.
+  if (typeof input === 'string' && input.charCodeAt(0) === 35) {
+    const hex = parseHexDigits(input, 1);
+    if (hex) return hex;
+  }
   const str = input.trim().toLowerCase();
   const out: Color = { l: 0, c: 0, h: 0, alpha: 1 };
 
+  if (str[0] === '#') return parseHexDigits(str, 1) ?? fail(input);
   const named = namedColorHex(str);
-  if (named || str[0] === '#') {
-    try {
-      return fromRgbInto(out, hexToRgb(named ?? str));
-    } catch {
-      fail(input);
-    }
-  }
+  if (named) return parseHexDigits(named, 0) ?? fail(input);
 
   const fn = FUNCTION.exec(str);
   if (!fn) fail(input);
@@ -126,9 +194,53 @@ export function parse(input: string): Color {
     if (slash.length === 2) alphaToken = slash[1].trim();
   }
   const space = name === 'color' ? parts.shift() : name;
-  // Only predefined spaces are valid in `color()`; without this check
-  // `color(rgb 1 0 0)` would dispatch to the top-level `rgb()` handler.
-  if (name === 'color' && !COLOR_SPACE.test(space ?? '')) fail(input);
+  // `color(<space> c1 c2 c3)`: only the predefined spaces below are valid
+  // (without this check `color(rgb 1 0 0)` would dispatch to the top-level
+  // `rgb()` handler). Each space decodes its transfer function, then
+  // reaches linear sRGB directly (`xyz` 0) or through CIE XYZ D65 (1) or
+  // D50 (2).
+  let decode: ((c: number) => number) | undefined;
+  let matrix: Matrix3 | undefined;
+  let xyz = 0;
+  if (name === 'color') {
+    switch (space) {
+      case 'srgb':
+        // Sign-extended sRGB transfer function (CSS Color 4).
+        decode = srgbToLinearChannel;
+        break;
+      case 'srgb-linear':
+        break;
+      case 'display-p3':
+        decode = srgbToLinearChannel;
+        matrix = LINEAR_P3_TO_LINEAR_SRGB;
+        break;
+      case 'rec2020':
+        // BT.1886 reference EOTF (pure 2.4 gamma), as in CSS Color 4.
+        decode = (c) => signedPow(c, 2.4);
+        matrix = LINEAR_REC2020_TO_XYZ_D65;
+        xyz = 1;
+        break;
+      case 'a98-rgb':
+        decode = (c) => signedPow(c, 563 / 256);
+        matrix = LINEAR_A98_RGB_TO_XYZ_D65;
+        xyz = 1;
+        break;
+      case 'prophoto-rgb':
+        decode = (c) => (Math.abs(c) < 16 / 512 ? c / 16 : signedPow(c, 1.8));
+        matrix = LINEAR_PROPHOTO_RGB_TO_XYZ_D50;
+        xyz = 2;
+        break;
+      case 'xyz-d50':
+        xyz = 2;
+        break;
+      case 'xyz':
+      case 'xyz-d65':
+        xyz = 1;
+        break;
+      default:
+        fail(input);
+    }
+  }
   if (parts.length !== 3) fail(input);
   if (legacy) {
     // Legacy comma syntax is stricter than the modern one: rgb() channels
@@ -144,9 +256,9 @@ export function parse(input: string): Color {
    * the component does not accept, `none` in legacy syntax, and values that
    * overflow to `Infinity`.
    */
-  const component = (token: string | undefined, kind: number): number => {
+  const component = (token: string, kind: number): number => {
     if (token === 'none' && !legacy) return 0;
-    const match = token ? TOKEN.exec(token) : null;
+    const match = TOKEN.exec(token);
     if (!match) fail(input);
     const unit = match[2];
     let value = +match[1];
@@ -222,11 +334,11 @@ export function parse(input: string): Color {
         b = component(z, 125);
       } else {
         const C = Math.max(0, component(y, 150));
-        const H = (component(z, HUE) * Math.PI) / 180;
+        const H = degToRad(component(z, HUE));
         a = C * Math.cos(H);
         b = C * Math.sin(H);
       }
-      fromXyzInto(out, labToXyzD50(L, a, b), true);
+      fromXyzInto(out, labToXyzD50(L, a, b, alpha), true);
       break;
     }
     case 'oklab':
@@ -244,56 +356,20 @@ export function parse(input: string): Color {
       break;
     default: {
       // color(<space> c1 c2 c3): numbers or percentages (100% = 1).
-      const v: Vec3 = [component(x, 1), component(y, 1), component(z, 1)];
-      const rgb = { r: v[0], g: v[1], b: v[2], alpha };
-      const xyz = (toXyz: Matrix3, linearize: (c: number) => number) =>
-        multiplyMatrix3(toXyz, v.map(linearize) as Vec3);
-      switch (space) {
-        case 'srgb':
-          // Sign-extended sRGB transfer function (CSS Color 4).
-          rgb.r = srgbToLinearChannel(rgb.r);
-          rgb.g = srgbToLinearChannel(rgb.g);
-          rgb.b = srgbToLinearChannel(rgb.b);
-          fromLinearSrgbInto(out, rgb);
-          break;
-        case 'srgb-linear':
-          fromLinearSrgbInto(out, rgb);
-          break;
-        case 'display-p3':
-          fromP3Into(out, rgb);
-          break;
-        case 'rec2020':
-          // BT.1886 reference EOTF (pure 2.4 gamma), as in CSS Color 4.
-          fromXyzInto(
-            out,
-            xyz(LINEAR_REC2020_TO_XYZ_D65, (c) => signedPow(c, 2.4)),
-            false,
-          );
-          break;
-        case 'a98-rgb':
-          fromXyzInto(
-            out,
-            xyz(LINEAR_A98_RGB_TO_XYZ_D65, (c) => signedPow(c, 563 / 256)),
-            false,
-          );
-          break;
-        case 'prophoto-rgb':
-          fromXyzInto(
-            out,
-            xyz(LINEAR_PROPHOTO_RGB_TO_XYZ_D50, (c) =>
-              Math.abs(c) < 16 / 512 ? c / 16 : signedPow(c, 1.8),
-            ),
-            true,
-          );
-          break;
-        case 'xyz':
-        case 'xyz-d65':
-        case 'xyz-d50':
-          fromXyzInto(out, v, space === 'xyz-d50');
-          break;
-        default:
-          fail(input);
+      const v: LinearRgb = {
+        r: component(x, 1),
+        g: component(y, 1),
+        b: component(z, 1),
+        alpha,
+      };
+      if (decode) {
+        v.r = decode(v.r);
+        v.g = decode(v.g);
+        v.b = decode(v.b);
       }
+      if (matrix) applyMatrix3Into(v, matrix, v);
+      if (xyz) fromXyzInto(out, v, xyz > 1);
+      else fromLinearSrgbInto(out, v);
     }
   }
 

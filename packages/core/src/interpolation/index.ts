@@ -102,31 +102,21 @@ export interface InterpolationOptions {
 
 type Vec3 = [number, number, number];
 
-/** Amount added to `h1` by the CSS Color 4 hue fix-up (0 or 360). */
-function hueFixup1(diff: number, method: HueInterpolationMethod): number {
+/**
+ * The CSS Color 4 hue fix-up for `diff = h2 - h1`: which hue gets 360°
+ * added so the interpolation takes the arc `method` asks for. 1 for `h1`, 2
+ * for `h2`, 0 for neither (the fix-up never adds to both).
+ */
+function hueFixup(diff: number, method: HueInterpolationMethod): number {
   switch (method) {
     case 'increasing':
-      return 0;
+      return diff < 0 ? 2 : 0;
     case 'decreasing':
-      return diff > 0 ? 360 : 0;
+      return diff > 0 ? 1 : 0;
     case 'longer':
-      return diff > 0 && diff < 180 ? 360 : 0;
+      return diff > 0 && diff < 180 ? 1 : diff > -180 && diff <= 0 ? 2 : 0;
     default:
-      return diff > 180 ? 360 : 0;
-  }
-}
-
-/** Amount added to `h2` by the CSS Color 4 hue fix-up (0 or 360). */
-function hueFixup2(diff: number, method: HueInterpolationMethod): number {
-  switch (method) {
-    case 'increasing':
-      return diff < 0 ? 360 : 0;
-    case 'decreasing':
-      return 0;
-    case 'longer':
-      return diff > 0 && diff < 180 ? 0 : diff > -180 && diff <= 0 ? 360 : 0;
-    default:
-      return diff > 180 ? 0 : diff < -180 ? 360 : 0;
+      return diff > 180 ? 1 : diff < -180 ? 2 : 0;
   }
 }
 
@@ -139,8 +129,8 @@ export function fixupHues(
   h2: number,
   method: HueInterpolationMethod,
 ): [number, number] {
-  const diff = h2 - h1;
-  return [h1 + hueFixup1(diff, method), h2 + hueFixup2(diff, method)];
+  const fix = hueFixup(h2 - h1, method);
+  return [h1 + (fix === 1 ? 360 : 0), h2 + (fix === 2 ? 360 : 0)];
 }
 
 /**
@@ -153,8 +143,12 @@ function lerpHue(
   t: number,
   method: HueInterpolationMethod,
 ): number {
-  const diff = h2 - h1;
-  return lerp(h1 + hueFixup1(diff, method), h2 + hueFixup2(diff, method), t);
+  // `h1` and `h2` are normalized (never -0), so adding 360 only where the
+  // fix-up asks gives the same bits as adding 0 to the other.
+  const fix = hueFixup(h2 - h1, method);
+  if (fix === 1) h1 += 360;
+  else if (fix === 2) h2 += 360;
+  return lerp(h1, h2, t);
 }
 
 // Scratch storage so interpolation allocates nothing. The endpoints are
@@ -303,7 +297,7 @@ function mixRectangularInto(
   const a2 = premultiply ? color2.alpha : 1;
   const scale = premultiply ? 1 / alpha : 1;
   // Only a true in-between mix (0 <= t <= 1) is a convex combination.
-  const clampNoise = space !== 'oklab' && t >= 0 && t <= 1;
+  const clampNoise = space !== 'oklab' && inUnitRange(t);
 
   const mixed = MIXED;
   for (let i = 0; i < 3; i += 1) {
