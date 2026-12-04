@@ -58,6 +58,9 @@ built `dist/`.
    timed in its own fresh Node process every round, so V8's type feedback
    and optimized code for one timing are never shaped by another library or
    task (a shared timing callback made results depend on what ran before).
+   Children run with `--no-concurrent-recompilation`: with background
+   compilation, some tasks landed on different machine code from process
+   to process and timed up to ±20% apart.
    `--reverse` times benches and libraries in reverse order, to check that
    results do not depend on order.
 6. **Features.** `features.mjs` is the hand-written matrix with a source for
