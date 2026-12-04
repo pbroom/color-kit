@@ -108,10 +108,21 @@ export function linearRgbToOklab(rgb: LinearRgb): Oklab {
  */
 export function oklabToLinearRgbInto(out: LinearRgb, lab: Oklab): LinearRgb {
   // Read every input field before writing `out` (see conversion/into.ts).
-  const L = lab.L;
-  const a = lab.a;
-  const b = lab.b;
-  const alpha = lab.alpha;
+  return oklabChannelsToLinearRgbInto(out, lab.L, lab.a, lab.b, lab.alpha);
+}
+
+/**
+ * {@link oklabToLinearRgbInto} on scalar OKLab channels, for callers that
+ * already have them (`toLinearSrgbInto` skips its OKLab scratch object).
+ * Internal.
+ */
+export function oklabChannelsToLinearRgbInto(
+  out: LinearRgb,
+  L: number,
+  a: number,
+  b: number,
+  alpha: number,
+): LinearRgb {
   // OKLAB_TO_LMS has an all-ones first column, so only the a/b terms are
   // needed. Rows are indexed, not destructured (see linearRgbToOklabInto).
   const LMS = OKLAB_TO_LMS;

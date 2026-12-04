@@ -7,7 +7,7 @@ import {
   apcaContrastOfLuminances,
   apcaLuminanceOfEncoded,
   apcaScreenLuminance,
-  contrastAPCA,
+  contrastAPCAWithOptions,
   contrastRatio,
   relativeLuminance,
   wcagLuminanceOfLinear,
@@ -289,14 +289,15 @@ export function resolveContrastCriterion(
       }
       return Math.abs(lc) - threshold;
     };
-    const measure = (sample: Color, reference: Color): number =>
-      sampleIsBackground
-        ? contrastAPCA(reference, sample, metricOptions)
-        : contrastAPCA(sample, reference, metricOptions);
     const measureLuminance = (sampleY: number, referenceY: number): number =>
       sampleIsBackground
         ? apcaContrastOfLuminances(referenceY, sampleY)
         : apcaContrastOfLuminances(sampleY, referenceY);
+    // contrastAPCA's options path: metricOptions is always an object.
+    const measure = (sample: Color, reference: Color): number =>
+      sampleIsBackground
+        ? contrastAPCAWithOptions(reference, sample, metricOptions)
+        : contrastAPCAWithOptions(sample, reference, metricOptions);
     return {
       metric,
       threshold,
