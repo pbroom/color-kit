@@ -55,3 +55,6 @@ apps/docs/playwright-report/
 
 # Claude Code agent worktrees
 .claude/worktrees/
+
+# pr-babysit state.
+.cursor/hooks/state/pr-babysit.json
