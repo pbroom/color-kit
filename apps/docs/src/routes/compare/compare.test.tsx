@@ -86,7 +86,14 @@ describe('comparison data', () => {
   });
 });
 
-describe('comparison on the site', () => {
+/**
+ * The first render pulls the whole site's module graph through Vite's
+ * transform pipeline, which can take more than the default 5 s on a cold CI
+ * runner (same budget as the prerender smoke tests in site/routes.test.tsx).
+ */
+const COLD_START_TIMEOUT_MS = 30_000;
+
+describe('comparison on the site', { timeout: COLD_START_TIMEOUT_MS }, () => {
   it('renders the home section from compare-summary.json', async () => {
     const html = await render('/');
     expect(html).toContain('Compared with other color libraries');
