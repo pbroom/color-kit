@@ -27,9 +27,6 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Enforce pre-production package versions
-        run: pnpm check:preprod
-
       - name: Build packages
         run: pnpm build
 
@@ -66,12 +63,16 @@ jobs:
       - name: Check formatting
         run: pnpm format:check
 
+      # Pre-1.0 versions, changeset targets, and eslint/@eslint/js majors.
+      # Lives in this job because `lint` is a required status check.
+      - name: Enforce repo policy (pre-production versions, changesets, eslint majors)
+        run: pnpm check:preprod
+
       - name: Run lint (including React Compiler hooks rules)
         run: pnpm lint
 
   plane-bench:
     runs-on: ubuntu-latest
-    continue-on-error: true
 
     steps:
       - uses: actions/checkout@v4
@@ -89,10 +90,12 @@ jobs:
       - name: Build core package
         run: pnpm --filter @color-kit/core build
 
-      - name: Run plane benchmark
-        run: pnpm --filter @color-kit/core bench:plane > plane-bench-results.json
+      # Ratcheting gate; see packages/core/bench/README.md.
+      - name: Check plane benchmark against baseline
+        run: pnpm --filter @color-kit/core bench:plane:check --out "$GITHUB_WORKSPACE/plane-bench-results.json"
 
       - name: Upload plane benchmark artifact
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: plane-bench-results

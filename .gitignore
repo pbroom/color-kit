@@ -56,9 +56,7 @@ apps/docs/playwright-report/
 # Claude Code agent worktrees
 .claude/worktrees/
 
-# Cursor hook machine state.
-.cursor/hooks/state/continual-learning.json
-.cursor/hooks/state/continual-learning-index.json
+# pr-babysit state.
 .cursor/hooks/state/pr-babysit.json
 
 # Bundles written by the library comparison (scripts/compare)
