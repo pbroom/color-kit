@@ -5,8 +5,9 @@
  * `NAMES` lists the 141 distinct keywords in alphabetical order, each written
  * as one digit (how many leading letters it shares with the previous name)
  * followed by the rest of the name: `0aliceblue1ntiquewhite` decodes to
- * `aliceblue`, `antiquewhite`. `VALUES` holds each keyword's `rrggbb` hex in
- * the same order, six digits apiece. The seven `*grey` spellings are folded
+ * `aliceblue`, `antiquewhite`. `VALUES` holds each keyword's `rrggbb` bytes in
+ * the same order, three apiece, in base64 (it gzips smaller than hex next to
+ * the base64 conversion matrices). The seven `*grey` spellings are folded
  * onto their `*gray` twins at lookup time, and `transparent` is added on its
  * own because it is the only keyword with an alpha channel.
  *
@@ -33,20 +34,15 @@ const NAMES =
   'een';
 
 const VALUES =
-  'f0f8fffaebd700ffff7fffd4f0fffff5f5dcffe4c4000000ffebcd0000ff8a2b' +
-  'e2a52a2adeb8875f9ea07fff00d2691eff7f506495edfff8dcdc143c00ffff00' +
-  '008b008b8bb8860ba9a9a9006400bdb76b8b008b556b2fff8c009932cc8b0000' +
-  'e9967a8fbc8f483d8b2f4f4f00ced19400d3ff149300bfff6969691e90ffb222' +
-  '22fffaf0228b22ff00ffdcdcdcf8f8ffffd700daa520808080008000adff2ff0' +
-  'fff0ff69b4cd5c5c4b0082fffff0f0e68ce6e6fafff0f57cfc00fffacdadd8e6' +
-  'f08080e0fffffafad2d3d3d390ee90ffb6c1ffa07a20b2aa87cefa778899b0c4' +
-  'deffffe000ff0032cd32faf0e6ff00ff80000066cdaa0000cdba55d39370db3c' +
-  'b3717b68ee00fa9a48d1ccc71585191970f5fffaffe4e1ffe4b5ffdead000080' +
-  'fdf5e68080006b8e23ffa500ff4500da70d6eee8aa98fb98afeeeedb7093ffef' +
-  'd5ffdab9cd853fffc0cbdda0ddb0e0e6800080663399ff0000bc8f8f4169e18b' +
-  '4513fa8072f4a4602e8b57fff5eea0522dc0c0c087ceeb6a5acd708090fffafa' +
-  '00ff7f4682b4d2b48c008080d8bfd8ff634740e0d0ee82eef5deb3fffffff5f5' +
-  'f5ffff009acd32';
+  '8Pj/+uvXAP//f//U8P//9fXc/+TEAAAA/+vNAAD/iivipSoq3riHX56gf/8A0mke' +
+  '/39QZJXt//jc3BQ8AP//AACLAIuLuIYLqampAGQAvbdriwCLVWsv/4wAmTLMiwAA' +
+  '6ZZ6j7yPSD2LL09PAM7RlADT/xSTAL//aWlpHpD/siIi//rwIosi/wD/3Nzc+Pj/' +
+  '/9cA2qUggICAAIAArf8v8P/w/2m0zVxcSwCC///w8OaM5ub6//D1fPwA//rNrdjm' +
+  '8ICA4P//+vrS09PTkO6Q/7bB/6B6ILKqh876d4iZsMTe///gAP8AMs0y+vDm/wD/' +
+  'gAAAZs2qAADNulXTk3DbPLNxe2juAPqaSNHMxxWFGRlw9f/6/+Th/+S1/96tAACA' +
+  '/fXmgIAAa44j/6UA/0UA2nDW7uiqmPuYr+7u23CT/+/V/9q5zYU//8DL3aDdsODm' +
+  'gACAZjOZ/wAAvI+PQWnhi0UT+oBy9KRgLotX//XuoFItwMDAh87ralrNcICQ//r6' +
+  'AP9/RoK00rSMAICA2L/Y/2NHQODQ7oLu9d6z////9fX1//8Ams0y';
 
 let table: Map<string, string> | undefined;
 
@@ -59,11 +55,15 @@ let table: Map<string, string> | undefined;
 export function namedColorTable(): ReadonlyMap<string, string> {
   if (!table) {
     table = new Map([['transparent', '0000']]);
+    let hex = '';
+    for (const byte of atob(VALUES)) {
+      hex += byte.charCodeAt(0).toString(16).padStart(2, '0');
+    }
     let name = '';
     let at = 0;
     for (const [, shared, rest] of NAMES.matchAll(/(\d)([a-z]+)/g)) {
       name = name.slice(0, +shared) + rest;
-      table.set(name, VALUES.slice(at, (at += 6)));
+      table.set(name, hex.slice(at, (at += 6)));
     }
   }
   return table;
