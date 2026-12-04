@@ -227,21 +227,40 @@ function apcaChannel(encoded: number): number {
     : encoded ** APCA_MAIN_TRC;
 }
 
-// The APCA response of a channel clipped at 1, with the sRGB transfer
-// function's own rounding at 1 (so it matches the general path's bits).
-const APCA_CHANNEL_AT_ONE = /* @__PURE__ */ apcaChannel(
-  /* @__PURE__ */ linearToSrgbChannel(1),
+/**
+ * The APCA response of the linear sRGB channel `1 - k * 2^-53`, indexed by
+ * `k` (0 to 15): 1 and the 15 floats just below it. White's channels land
+ * within a few ULPs of 1 (`#fff` has one 7 ULPs below), so a white text or
+ * background would otherwise spend two `pow` calls on a channel that is 1 in
+ * all but rounding. The entries are computed by the general path's own
+ * functions, so a lookup returns the bits the general path would.
+ */
+const APCA_NEAR_ONE = /* @__PURE__ */ Array.from({ length: 16 }, (_, k) =>
+  apcaChannel(linearToSrgbChannel(1 - k / 9007199254740992)),
 );
 
 /**
+ * {@link apcaClippedSrgbChannel} for `linear > 1 - 16 * 2^-53`. Its own
+ * function so the common case's inlined code stays small: V8 inlines by
+ * bytecode size, and a larger channel function cost chromatic pairs about
+ * 3%.
+ */
+function apcaNearOneChannel(linear: number): number {
+  // Below 1, `1 - linear` is exact: `k * 2^-53`. From 1 up (clipped to 1)
+  // it is not positive, which selects entry 0.
+  return APCA_NEAR_ONE[Math.max(0, (1 - linear) * 9007199254740992)];
+}
+
+/**
  * `apcaChannel(displayChannel(linear, false, true, undefined))`: clip a
- * linear sRGB channel to `[0, 1]`, encode it and apply the APCA power, with
- * both ends answered without a `pow` (white often lands a rounding error
- * above 1).
+ * linear sRGB channel to `[0, 1]`, encode it and apply the APCA power. Black
+ * (0 and below) and white (less than 16 ULPs below 1, or above) are
+ * answered without a `pow`.
  */
 function apcaClippedSrgbChannel(linear: number): number {
   if (linear <= 0) return 0;
-  if (linear >= 1) return APCA_CHANNEL_AT_ONE;
+  // 1 - 16 * 2^-53, as a literal: esbuild keeps `2 ** n` expressions.
+  if (linear > 0.9999999999999982) return apcaNearOneChannel(linear);
   return linearToSrgbChannel(linear) ** APCA_MAIN_TRC;
 }
 
