@@ -1,5 +1,128 @@
 # Changelog
 
+## 0.1.0
+
+### Minor Changes
+
+- c8af2e2: Adobe RGB (1998) is a built-in gamut.
+  - New export `a98Rgb` from `@pbroom/color-kit` and `@pbroom/color-kit/plane`: a `Gamut` descriptor with `id: 'a98-rgb'`, the CSS `color()` name. Pass it wherever a `gamut` option is accepted (`maxChromaAt`, `maxChromaForHue`, `gamutBoundaryPath`, the contrast metrics, `ensureContrast` and every plane query) and to the generic `inGamut(color, a98Rgb)` and `toGamut(color, a98Rgb)`. There are no named helpers and no `toCss` format for it.
+  - Primaries and D65 white per CSS Color 4, with its transfer curve, a sign-mirrored `563 / 256` power. Membership allows `GAMUT_EPSILON` on those encoded channels, so, as for Rec. 2020, its tolerance near black is much tighter than the sRGB and Display P3 one.
+  - Its default `maxChroma` is `0.4`: Adobe RGB (1998) reaches about 0.395 OKLCH chroma, at its green primary.
+  - Adobe RGB (1998) contains sRGB and lies inside Rec. 2020. It and Display P3 each hold colors the other lacks: P3 reaches more red chroma, Adobe RGB more green and cyan.
+  - A bundle that does not import `a98Rgb` carries none of its data.
+
+- 82a0a67: Add color-difference functions to the root entry.
+  - `deltaEOK(a, b)`: Euclidean distance in OKLab, as CSS Color 4 defines it, with no scaling factor (black to white is 1).
+  - `deltaE2000(a, b)`: CIEDE2000 in CIE Lab with the D50 white point and kL = kC = kH = 1, matching CSS Color 4 and colorjs.io (black to white is 100).
+
+  Both ignore alpha and work on unclamped values, so colors outside sRGB compare by their real coordinates.
+
+- 84b2087: Add contrast point solvers: find the nearest color that meets a contrast threshold.
+  - `ensureContrast(color, reference, options)` (root entry) returns the closest color that meets a WCAG ratio or APCA Lc threshold against `reference` by changing OKLCH lightness only. Hue is kept, and chroma is kept wherever the target gamut (sRGB by default) can show it and otherwise reduced only as far as needed. Options: `metric`, `threshold` / `level` / `apcaPreset`, `apcaPolarity`, `apcaRole`, `gamut` and `direction` (`'nearest'`, `'lighter'` or `'darker'`). It throws a `RangeError` when no lightness reaches the threshold; `tryEnsureContrast()` returns `null` instead.
+  - New plane query `contrastPoint`, available as `sense(plane).contrastPoint()`, `getPlaneContrastPoint()` (`@pbroom/color-kit/plane`), `runPlaneQuery()`, the query cache, tracing and the packed compute ABI. Given a start color or point, a reference color, a contrast target and an optional gamut, it returns the nearest point of the plane (Euclidean distance in normalized plane coordinates) that meets the threshold and is in gamut, with the color there, the achieved contrast and the distance. `status` is `'satisfied'` when the start already passes (returned unchanged), `'adjusted'` when it was moved, and `'unreachable'` (with `point: null`) when nothing in the plane window passes. It works on every plane model.
+  - New types: `EnsureContrastOptions`, `EnsureContrastDirection`, `ContrastTargetOptions`, `PlaneContrastPointOptions`, `PlaneContrastPointQuery`, `PlaneContrastPointResult` and `PlaneContrastPointStatus`.
+
+  Packed results gain a `contrastPoint` descriptor kind. Existing descriptors and buffers are unchanged, so the packed ABI version stays at 2; a decoder from an older build rejects the new kind as unknown.
+
+- 16716ef: `@pbroom/color-kit/driver` keeps the color-specific channel math and drops the generic number-field helpers.
+
+  Why: the driver's "color input" family was left over from the removed `ColorInput` component. Expression parsing, draft handling and key stepping are number-field behavior and belong to a component library such as control-kit; reading and writing one channel of a color is color-kit's part.
+
+  Removed, with no replacement:
+  - `parseColorInputExpression` and `ParseColorInputExpressionOptions` (the math-expression parser), `ColorInputPrimitiveExpressionOptions`
+  - `resolveColorInputDraftValue` and `ResolveColorInputDraftValueOptions`
+  - `colorFromColorInputKey` and `ColorInputKey`
+  - `getColorInputChannelGlyph`
+  - `getColorInputPrecisionFromStep`
+
+  To step a channel from the keyboard, add a step from `resolveColorChannelSteps` to `getColorChannelValue`, pass the sum through `normalizeColorChannelValue`, and write it with `colorFromColorChannelValue`.
+
+  Renamed, with no aliases (behavior unchanged):
+
+  | Before                            | After                             |
+  | --------------------------------- | --------------------------------- |
+  | `getColorInputChannelValue`       | `getColorChannelValue`            |
+  | `colorFromColorInputChannelValue` | `colorFromColorChannelValue`      |
+  | `formatColorInputChannelValue`    | `formatColorChannelValue`         |
+  | `normalizeColorInputValue`        | `normalizeColorChannelValue`      |
+  | `resolveColorInputRange`          | `resolveColorChannelRange`        |
+  | `resolveColorInputWrap`           | `resolveColorChannelWrap`         |
+  | `resolveColorInputSteps`          | `resolveColorChannelSteps`        |
+  | `getColorInputLabel`              | `getColorChannelLabel`            |
+  | `getColorInputChangedChannel`     | `getChangedColorChannel`          |
+  | `COLOR_INPUT_DEFAULT_RANGES`      | `COLOR_CHANNEL_DEFAULT_RANGES`    |
+  | `ColorInputModel`                 | `ColorChannelModel`               |
+  | `ColorInputChannel`               | `ColorModelChannel`               |
+  | `ColorInputChannelFor`            | `ColorModelChannelFor`            |
+  | `OklchColorInputChannel`          | `OklchColorModelChannel`          |
+  | `RgbColorInputChannel`            | `RgbColorModelChannel`            |
+  | `HslColorInputChannel`            | `HslColorModelChannel`            |
+  | `ColorInputSpec`                  | `ColorChannelSpec`                |
+  | `ColorInputStepConfig`            | `ColorChannelStepConfig`          |
+  | `ResolveColorInputStepsOptions`   | `ResolveColorChannelStepsOptions` |
+
+  `ColorChannel` (the OKLCH channels of picker state) is unchanged; `ColorModelChannel` is a channel of any of the three models. The error for a channel that does not belong to its model now reads `Invalid color channel "…" for "…" model.`
+
+- ef2c619: Slim the root entry to the everyday toolkit plus the plane essentials.
+
+  Breaking: these are no longer exported from `@pbroom/color-kit` (or `/core`):
+  - Array interop (`to*Array`, `from*Array`, `packColors`, `unpackColors` and their types): import from `@pbroom/color-kit/interop`.
+  - Advanced plane APIs (`runPlaneQuery`, `runPlaneQueries`, `getPlane*`, `PlaneQueryCache`, `runCachedPlaneQuery`, `createPlaneQueryKey`, `inspectPlaneQuery`, region operations and transforms, `PLANE_MODEL_*`, `resolvePlaneDefinition`, `samplePlaneGradient`, `colorAtPlanePoint`, `planeHue` and the `PlaneQueryTrace*` types): import from `@pbroom/color-kit/plane`.
+  - `clamp`, `round` and `lerp`: removed from the public API.
+
+  The root still exports `definePlane`, `definePlaneFromColor`, `sense`, `toSvgPath`, `toSvgCompoundPath`, `colorToPlane`, `planeToColor` and the plane query and result types.
+
+- e6f6aa0: Gamuts are imported descriptor objects, and Rec. 2020 is one of them.
+
+  **Breaking: a `gamut` option takes a `Gamut` object, never a string.** Import the gamut you want and pass it:
+
+  ```ts
+  import { displayP3, maxChromaAt, rec2020 } from '@pbroom/color-kit';
+  import { sense } from '@pbroom/color-kit/plane';
+
+  maxChromaAt(0.7, 150, { gamut: displayP3 }); // was { gamut: 'display-p3' }
+  sense(plane).gamutBoundary({ gamut: rec2020 });
+  ```
+
+  - New exports from `@pbroom/color-kit` and `@pbroom/color-kit/plane`: the built-in gamuts `srgb`, `displayP3` and `rec2020`, the `Gamut` and `GamutTransfer` types, and `assertGamut()`.
+  - Every `gamut` option takes a `Gamut` and defaults to `srgb`: `maxChromaAt`, `maxChromaForHue`, `gamutBoundaryPath`, `chromaBand`, `contrastRegionPaths`, the contrast metrics (`contrastRatio`, `contrastAPCA`, `relativeLuminance`, `meetsAA`, `meetsAAA`), `ensureContrast` / `tryEnsureContrast` and every plane query (`gamutBoundary`, `gamutRegion`, `fallbackPoint`, `chromaBand`, `contrastRegion`, `contrastBoundary`, `contrastPoint`).
+  - A string such as `'display-p3'` now throws a `TypeError` that says to import a gamut. There is no string fallback.
+  - A `Gamut` is plain data (an `id`, three matrices, transfer-curve numbers, linear membership bounds and a default chroma bound), so it survives `structuredClone` and `postMessage`. Your own object of that shape works everywhere a built-in does, for example `{ ...rec2020, id: 'my-gamut' }`. Gamuts are identified by `id`, which caches key on, so give a custom gamut an id of its own. The built-in ids are the CSS `color()` names `'srgb'`, `'display-p3'` and `'rec2020'`.
+  - A bundle contains only the gamuts it imports. `contrastRatio(a, b)` no longer carries Display P3 data, and plane queries no longer carry every gamut's matrices.
+  - Plane query results (`gamutBoundary`, `gamutRegion`, `fallbackPoint`) report `gamut` as the `Gamut` object that went in; read `result.gamut.id` for the name. Packed results carry the same object, and the packed ABI version is now 3.
+  - New generic `inGamut(color, gamut)`, `toGamut(color, gamut, options?)` and `toGamutInto(out, color, gamut, options?)`. The named functions (`inSrgbGamut`, `toP3Gamut`, ...) are unchanged.
+  - Removed: the `GamutTarget` type and `assertGamutTarget()`.
+
+  **Rec. 2020.**
+  - `rec2020` works with every function and query above, including the contrast metrics and `ensureContrast` (colors are measured clipped to Rec. 2020; `precision: '8bit'` quantizes in the gamut's own encoding).
+  - New `inRec2020Gamut(color)`, `toRec2020Gamut(color, options?)` and `toRec2020GamutInto(out, color, options?)`, with the same options and allocation-free behavior as the sRGB and Display P3 functions.
+  - `toCss(color, 'rec2020')` writes `color(rec2020 r g b)`. (Format names, plane `model` names and interpolation spaces are still strings.)
+  - New `LINEAR_SRGB_TO_LINEAR_REC2020` matrix export.
+  - The default `maxChroma` of chroma searches and contrast regions is the gamut's own `maxChroma`: `0.5` for `rec2020`, because Rec. 2020 reaches about 0.47 OKLCH chroma, and `0.4` for `srgb` and `displayP3`. sRGB and Display P3 results are unchanged.
+  - Rec. 2020 membership allows `GAMUT_EPSILON` on Rec. 2020's own encoded channels (a 2.4 power curve, as in CSS Color 4 and colorjs.io), so its tolerance near black is much tighter than the sRGB and Display P3 one.
+  - Rec. 2020 does not contain all of Display P3: two thin slivers of P3, around its red primary and around its cyan near white, are outside it by up to about 0.002 OKLCH chroma.
+
+  **Driver and React keep string display gamuts.** `@pbroom/color-kit/driver` and `@pbroom/color-kit/react` still take `'srgb' | 'display-p3'` (`activeGamut`, the `gamut` option of the plane geometry hooks, `getColorArea*` options), because that is the browser's display vocabulary. `'rec2020'` and gamut objects throw a `TypeError` there.
+  - New `DisplayGamut` type (`'srgb' | 'display-p3'`), exported from `@pbroom/color-kit/driver` and `@pbroom/color-kit/react`. It replaces the `GamutTarget` type those entries exported.
+  - New in `@pbroom/color-kit/driver`: `assertDisplayGamut()` and `displayGamutDescriptor(name)`, which returns the core `Gamut` for a display gamut name. Use it to pass a picker's `activeGamut` to a core function.
+  - `ColorAreaContrastRegionOptions` is the core `ContrastRegionPathOptions` with `gamut` typed as `DisplayGamut`.
+
+### Patch Changes
+
+- cdedf02: `contrastAPCA` called without options measures each color on a dedicated sRGB path. It reads linear sRGB with no display-model dispatch, and a channel clipped at 0 or 1 skips both `pow` calls (white usually lands a rounding error above 1). Results are bit-identical, and APCA of `#3b82f6` on white is about 1.15x faster. `toLinearSrgbInto` also passes OKLab channels to the linear-sRGB kernel as numbers instead of through a scratch object, which speeds up `toHex` and other conversions with the same results.
+
+  `@pbroom/color-kit/plane` exports `contrastAPCAWithOptions`: `contrastAPCA` for callers that always pass options. The plane hooks use it so their bundles skip the option-less path.
+
+- 0f6a314: Speed up the conversions under most calls, with bit-identical results: `normalizeHue` skips its two float remainders for hues within one turn, the OKLab kernels index matrix rows instead of destructuring them, the finiteness check behind `toHex` / `toCss` / `rgbToHex` takes fixed arguments, and `rgbToHex` writes all six digits with one `String.fromCharCode` call. Formatting a parsed color as hex is about 1.5x faster.
+- 70240d7: Shrink the core bundles with no change in results: the conversion matrices and named-color table are stored as base64 (each matrix keeps its decimal values in a comment, and a test checks the decoded bits against them), `color()` spaces dispatch through one table of transfer function and matrix, and every 3x3 matrix product goes through one kernel. `parse` + `toHex` + `contrastRatio` drops from 5,477 to 5,163 bytes gzip.
+
+  Decoding uses the global `atob`, which every supported browser and Node 16+ provide; React Native's Hermes engine has it from 0.74.
+
+- f0da62d: `parse` decodes a bare hex literal (`#rgb`, `#rgba`, `#rrggbb`, `#rrggbbaa`) on a fast path: digits are read with `charCodeAt`, channels are linearized through a 256-entry table built on first use, and the OKLab and OKLCH steps run on locals. Results are bit-identical to before; `parse('#3b82f6')` is about 6x faster. Named colors take the same decoder, and anything else (surrounding whitespace, invalid digits, functions) takes the general path unchanged.
+- aeba10d: 8-bit rounding in `toRgb`, `toHex`, `rgbToHex`, `linearToSrgb` and `linearToSrgbInto` rounds half up, and a channel up to `1e-9` below a `.5` tie now counts as the tie. Conversion round trips land exact ties up to about `1e-11` low, so the sRGB midpoint of black and white gave `#807f80` instead of `#808080`.
+
+  This intentionally changes output: a channel that lands just below a `.5` tie now rounds up by one. That covers most sRGB midpoints of adjacent bytes, and anything else that sits on a tie in sRGB. Values more than `1e-9` from a tie round as before.
+
 ## 0.1.0-next.0
 
 Initial npm prerelease as `@pbroom/color-kit`, published under the `next` dist-tag. Includes the
