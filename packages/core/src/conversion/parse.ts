@@ -7,11 +7,18 @@
  */
 
 import type { Color, LinearRgb } from '../types.js';
-import { LINEAR_P3_TO_LINEAR_SRGB, type Matrix3 } from './matrices.js';
+import {
+  LINEAR_P3_TO_LINEAR_SRGB,
+  LINEAR_SRGB_TO_LMS,
+  LMS_TO_OKLAB,
+  type Matrix3,
+} from './matrices.js';
 import {
   clamp,
   degToRad,
+  isAchromatic,
   normalizeHue,
+  radToDeg,
   srgbToLinearChannel,
 } from '../utils/index.js';
 import { hslToRgbUnrounded } from './hsl.js';
@@ -19,7 +26,6 @@ import { fromLinearSrgbInto, fromRgbInto } from './into.js';
 import { namedColorHex } from './named-colors.js';
 import { oklabToOklchInto } from './oklch.js';
 import { applyMatrix3Into } from './rec2020.js';
-import { hexToRgb } from './srgb.js';
 import {
   fromXyzInto,
   labToXyzD50,
@@ -49,6 +55,64 @@ const FUNCTION = /^(rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\(([\s\S]*)\)$/;
 
 function fail(input: string, reason = ''): never {
   throw new Error(`Unable to parse color: "${input}"${reason}`);
+}
+
+/** Linear-light value of each 8-bit sRGB channel, built on first use. */
+let byteToLinear: Float64Array | undefined;
+
+/**
+ * Decode the hex digits of `s` from index `start` (3, 4, 6 or 8 of them) to
+ * a Color, or return undefined when they are not valid hex. Bit-identical to
+ * `fromRgbInto(out, hexToRgb(...))`: the table holds exactly
+ * `srgbToLinearChannel(byte / 255)`, and the rest is linearRgbToOklabInto
+ * then oklabToOklchInto, the same operations in the same order on locals.
+ */
+function parseHexDigits(s: string, start: number): Color | undefined {
+  const n = s.length - start;
+  const short = n === 3 || n === 4;
+  if (!short && n !== 6 && n !== 8) return undefined;
+  // Every channel as a byte: short forms repeat each digit (`a` is `aa`).
+  const shift = short ? 8 : 4;
+  const scale = short ? 17 : 1;
+  let v = 0;
+  for (let i = start; i < s.length; i++) {
+    let d = s.charCodeAt(i);
+    // 0-9, then a-f in either case (`| 32` lowercases ASCII letters).
+    d = d >= 48 && d <= 57 ? d - 48 : (d | 32) >= 97 ? (d | 32) - 87 : 16;
+    if (d > 15) return undefined;
+    v = (v << shift) | (d * scale);
+  }
+  let alpha = 1;
+  if (n === 4 || n === 8) {
+    alpha = (v & 255) / 255;
+    v >>>= 8;
+  }
+  let lut = byteToLinear;
+  if (!lut) {
+    lut = byteToLinear = new Float64Array(256);
+    for (let i = 0; i < 256; i++) lut[i] = srgbToLinearChannel(i / 255);
+  }
+  const r = lut[v >> 16];
+  const g = lut[(v >> 8) & 255];
+  const b = lut[v & 255];
+  // linearRgbToOklabInto, then oklabToOklchInto, on locals: writing through
+  // their scratch objects costs about a third of this function's time.
+  const M1R = LINEAR_SRGB_TO_LMS[0];
+  const M1G = LINEAR_SRGB_TO_LMS[1];
+  const M1B = LINEAR_SRGB_TO_LMS[2];
+  const M2 = LMS_TO_OKLAB;
+  const l_ = Math.cbrt(M1R[0] * r + M1R[1] * g + M1R[2] * b);
+  const m_ = Math.cbrt(M1G[0] * r + M1G[1] * g + M1G[2] * b);
+  const s_ = Math.cbrt(M1B[0] * r + M1B[1] * g + M1B[2] * b);
+  const A = M2[1][0] * l_ + M2[1][1] * m_ + M2[1][2] * s_;
+  const B = M2[2][0] * l_ + M2[2][1] * m_ + M2[2][2] * s_;
+  const c = Math.sqrt(A * A + B * B);
+  return {
+    l: M2[0][0] * l_ + M2[0][1] * m_ + M2[0][2] * s_,
+    c,
+    h: isAchromatic(c) ? 0 : normalizeHue(radToDeg(Math.atan2(B, A))),
+    alpha,
+  };
 }
 
 /** Sign-preserving power, the transfer shape of the `color()` RGB spaces. */
@@ -95,17 +159,19 @@ function signedPow(value: number, exponent: number): number {
  * ```
  */
 export function parse(input: string): Color {
+  // Fast path for a bare hex literal: no trim, lowercase or name lookup.
+  // Anything it rejects (surrounding whitespace, bad digits) takes the
+  // general path below, which accepts or throws exactly as before.
+  if (typeof input === 'string' && input.charCodeAt(0) === 35) {
+    const hex = parseHexDigits(input, 1);
+    if (hex) return hex;
+  }
   const str = input.trim().toLowerCase();
   const out: Color = { l: 0, c: 0, h: 0, alpha: 1 };
 
+  if (str[0] === '#') return parseHexDigits(str, 1) ?? fail(input);
   const named = namedColorHex(str);
-  if (named || str[0] === '#') {
-    try {
-      return fromRgbInto(out, hexToRgb(named ?? str));
-    } catch {
-      fail(input);
-    }
-  }
+  if (named) return parseHexDigits(named, 0) ?? fail(input);
 
   const fn = FUNCTION.exec(str);
   if (!fn) fail(input);
