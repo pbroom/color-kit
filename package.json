@@ -22,7 +22,6 @@
     "changeset": "changeset",
     "version-packages": "changeset version && pnpm check:preprod",
     "pr:stack": "bash ./scripts/stack-pr.sh",
-    "pr:babysit": "node ./scripts/pr-babysit.mjs",
     "pr:validate": "bash ./scripts/pr-validate.sh",
     "lint": "eslint . --max-warnings=0",
     "format": "prettier --write .",

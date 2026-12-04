@@ -279,7 +279,7 @@ else
         umbrella_changed=1
         format_changed=1
         ;;
-      .cursor/skills/*|.cursor/rules/*|scripts/*|.github/workflows/*)
+      scripts/*|.github/workflows/*)
         automation_changed=1
         format_changed=1
         ;;
