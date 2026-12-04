@@ -83,7 +83,8 @@ function parseHexDigits(s: string, start: number): Color | undefined {
     v = (v << shift) | (d * scale);
   }
   let alpha = 1;
-  if (n === 4 || n === 8) {
+  // 4 and 8 digits carry alpha (the only valid lengths divisible by 4).
+  if (!(n & 3)) {
     alpha = (v & 255) / 255;
     v >>>= 8;
   }
